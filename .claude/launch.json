@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "wocanews-ui",
+      "runtimeExecutable": "D:/WocaNews/.venv/Scripts/python.exe",
+      "runtimeArgs": ["-m", "pipeline", "ui", "--no-browser"],
+      "port": 5678
+    },
+    {
+      "name": "wocanews-ui-test",
+      "runtimeExecutable": "D:/WocaNews/.venv/Scripts/python.exe",
+      "runtimeArgs": ["-m", "pipeline", "ui", "--no-browser", "--port", "5679"],
+      "port": 5679
+    }
+  ]
+}

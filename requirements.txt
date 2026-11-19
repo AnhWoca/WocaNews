@@ -1,0 +1,16 @@
+# Python 3.12 — cài: python -m venv .venv && .venv\Scripts\python -m pip install -r requirements.txt
+vieneu==3.8.3            # TTS tiếng Việt (Apache-2.0)
+faster-whisper==1.2.1    # nhận dạng giọng (MIT)
+kokoro-onnx==0.6.1       # TTS tiếng Anh (MIT; model Kokoro-82M Apache-2.0)
+misaki[zh]==0.9.4        # chữ Hán → âm vị cho Kokoro tiếng Trung (Apache-2.0; kéo theo jieba, pypinyin, cn2an — MIT). Người dùng đồng ý tải 2026-11-13
+piper-tts==1.8.0         # TTS tiếng Ả Rập (GPL-3.0)
+ctranslate2==4.9.0
+onnxruntime==1.31.1
+numpy==2.5.4
+soundfile==0.14.0
+soxr==1.1.0
+pillow==12.3.0
+PyYAML==6.0.3
+fastapi==0.162.5
+uvicorn==0.54.0
+cryptography>=42           # chứng chỉ HTTPS nội bộ cho mạng LAN (cài Woca Studio như ứng dụng trên điện thoại)

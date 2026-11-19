@@ -1,0 +1,37 @@
+# --- Môi trường & phụ thuộc (cài lại được) ---
+.venv/
+__pycache__/
+*.pyc
+studio/node_modules/
+studio/web/dist/
+
+# --- Mô hình AI (lớn, tải/chép lại theo README) ---
+models/
+
+# --- Thư viện nhạc/SFX CC0 (lớn, chép lại từ nguồn) ---
+assets/
+
+# --- Kết quả và dữ liệu dự án ---
+# Dự án chứa khung hình + lời thoại trích từ video tham khảo của người khác: không đưa lên.
+output/
+project/*
+!project/vendor/
+project/_job_stats.json
+
+# --- Ảnh tham chiếu riêng tư ---
+input/anh-tham-chieu/*
+!input/anh-tham-chieu/README.md
+
+# --- Nhật ký cài đặt, file tạm ---
+docs/*.log
+studio/public/BeVietnamPro-Black.ttf
+*.tmp
+.DS_Store
+Thumbs.db
+desktop.ini
+woca-assets-*.zip
+input/mau-thu/*
+!input/mau-thu/README.md
+
+# File tải lên từ giao diện web (máy khác trong LAN)
+input/uploads/

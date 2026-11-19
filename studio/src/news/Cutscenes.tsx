@@ -1,0 +1,498 @@
+import React from 'react';
+import { AbsoluteFill } from 'remotion';
+import { Ell, Poly, Rect } from '../components/Piece';
+import { EZ, clamp, Pt } from '../lib/kit';
+
+/**
+ * ĐOẠN HOẠT HÌNH MINH HỌA (vẽ bằng code, hài nhẹ) chen vào tin sau câu nổi bật — pipeline/cutscenes.py chọn mẫu + dừng giọng.
+ * Khung 1080x1920, mỗi đoạn ~3 s. Không chữ (trừ nhãn nhỏ "Minh họa"), không người thật, không logo.
+ */
+export type Cut = { start: number; end: number; tpl: string; seed?: number };
+type P = { f: number; D: number; W: number; H: number };
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const ramp = (f: number, a: number, b: number) => clamp((f - a) / Math.max(1, b - a));
+const rnd = (i: number) => {
+  const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+};
+/** rung khung khi va chạm: biên độ giảm dần trong `len` khung từ `at` */
+const shake = (f: number, at: number, amp = 26, len = 14) => {
+  const k = f - at;
+  if (k < 0 || k > len) return { x: 0, y: 0 };
+  const a = amp * (1 - k / len);
+  return { x: Math.sin(k * 2.9) * a, y: Math.cos(k * 3.7) * a };
+};
+const star = (cx: number, cy: number, r: number, n = 10, inner = 0.5, rot = 0): Pt[] =>
+  Array.from({ length: n * 2 }, (_, i) => {
+    const a = (Math.PI * i) / n + rot;
+    const rr = i % 2 ? r * inner : r;
+    return [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr] as Pt;
+  });
+
+const Sky: React.FC<{ top: string; bottom: string; W: number; H: number; id: string }> = ({ top, bottom, W, H, id }) => (
+  <>
+    <defs>
+      <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor={top} />
+        <stop offset="100%" stopColor={bottom} />
+      </linearGradient>
+    </defs>
+    <rect width={W} height={H} fill={`url(#${id})`} />
+  </>
+);
+/** Nổ kiểu truyện tranh: sao nhiều cánh đỏ-cam-vàng phình ra rồi tan thành khói. */
+const Boom: React.FC<{ x: number; y: number; t: number; s?: number; k: string }> = ({ x, y, t, s = 1, k }) => {
+  if (t <= 0 || t > 1.4) return null;
+  const g = EZ.back(clamp(t * 2.2)) * s;
+  const fade = 1 - clamp((t - 0.7) / 0.7);
+  return (
+    <g opacity={fade}>
+      {Array.from({ length: 7 }, (_, i) => {
+        const a = (i / 7) * Math.PI * 2 + 0.4;
+        const d = 120 * s + t * 260 * s;
+        return <Ell key={i} cx={x + Math.cos(a) * d} cy={y + Math.sin(a) * d * 0.7 - t * 120} rx={70 * s * (0.6 + t)} ry={60 * s * (0.6 + t)} fill="#8E8A86" k={k + 'sm' + i} shadow={false} />;
+      })}
+      <Poly p={star(x, y, 260 * g, 12, 0.55, t)} fill="#E8364F" k={k + 'b1'} />
+      <Poly p={star(x, y, 190 * g, 10, 0.55, -t)} fill="#FF8A1F" k={k + 'b2'} shadow={false} />
+      <Poly p={star(x, y, 110 * g, 9, 0.6, t * 2)} fill="#FFE14D" k={k + 'b3'} shadow={false} />
+    </g>
+  );
+};
+const Flash: React.FC<{ f: number; at: number; W: number; H: number }> = ({ f, at, W, H }) =>
+  f >= at && f < at + 5 ? <rect width={W} height={H} fill="#FFFFFF" opacity={0.75 * (1 - (f - at) / 5)} /> : null;
+const Stars: React.FC<{ x: number; y: number; f: number; k: string }> = ({ x, y, f, k }) => (
+  <g>
+    {[0, 1, 2].map((i) => {
+      const a = f / 6 + (i * Math.PI * 2) / 3;
+      return <Poly key={i} p={star(x + Math.cos(a) * 90, y + Math.sin(a) * 30, 26, 5, 0.45)} fill="#FFD23F" k={k + i} />;
+    })}
+  </g>
+);
+
+/* ---------------- 1. tên lửa bắn nổ xe tăng (xe tăng giơ cờ trắng) */
+const Tank: React.FC<{ x: number; y: number; burnt: boolean; turretUp: number; k: string }> = ({ x, y, burnt, turretUp, k }) => {
+  const c = burnt ? '#3B3632' : '#6B7B3A';
+  const c2 = burnt ? '#26221F' : '#55632C';
+  return (
+    <g transform={`translate(${x},${y})`}>
+      <Rect x={-210} y={40} w={420} h={80} r={40} fill="#2B2724" k={k + 'tr'} />
+      {[-150, -75, 0, 75, 150].map((dx, i) => <Ell key={i} cx={dx} cy={80} rx={30} ry={30} fill="#5A544E" k={k + 'w' + i} shadow={false} />)}
+      <Rect x={-190} y={-20} w={380} h={70} r={18} fill={c} k={k + 'hull'} />
+      <g transform={`translate(0,${-turretUp * 520}) rotate(${turretUp * 540})`}>
+        <Rect x={-90} y={-90} w={180} h={80} r={30} fill={c2} k={k + 'tu'} />
+        <Rect x={-300} y={-66} w={220} h={26} r={12} fill={c2} k={k + 'gun'} />
+      </g>
+    </g>
+  );
+};
+const MissileStrike: React.FC<P> = ({ f, W, H }) => {
+  const hit = 38;
+  const sh = shake(f, hit, 34, 18);
+  const tm = ramp(f, 4, hit);
+  const mx = lerp(-160, W * 0.66, EZ.io(tm));
+  const my = lerp(520, 1260, tm * tm);
+  const ang = (Math.atan2(1500 * tm - 0 + 1, 1300) * 180) / Math.PI + 18;
+  const flag = ramp(f, hit + 34, hit + 46);
+  return (
+    <g transform={`translate(${sh.x},${sh.y})`}>
+      <Sky top="#F3C27A" bottom="#F7E3B5" W={W} H={H} id="ms-sky" />
+      <Ell cx={W * 0.2} cy={420} rx={90} ry={90} fill="#FFF3C4" k="ms-sun" shadow={false} />
+      <Poly p={[[0, 1330], [260, 1250], [560, 1310], [860, 1240], [W, 1300], [W, H], [0, H]]} fill="#E2B56A" k="ms-dune" />
+      <Rect x={0} y={1400} w={W} h={H - 1400} r={0} fill="#D39E52" k="ms-gr" shadow={false} />
+      <Tank x={W * 0.68} y={1290} burnt={f >= hit} turretUp={EZ.o3(ramp(f, hit, hit + 30)) * (f < hit + 30 ? 1 : 1)} k="ms-tank" />
+      {/* cờ trắng thò ra (hài) */}
+      {flag > 0 && (
+        <g transform={`translate(${W * 0.68},${1270 - 120 * EZ.back(flag)})`}>
+          <Rect x={-4} y={0} w={8} h={130} r={3} fill="#5A4636" k="ms-pole" />
+          <Poly p={[[4, 4], [84 + Math.sin(f / 3) * 8, 18], [4, 52]]} fill="#FFFFFF" k="ms-flag" />
+        </g>
+      )}
+      {/* tên lửa + vệt khói */}
+      {f < hit &&
+        Array.from({ length: 10 }, (_, i) => {
+          const tt = Math.max(0, tm - i * 0.04);
+          return <Ell key={i} cx={lerp(-160, W * 0.66, EZ.io(tt)) - 40} cy={lerp(520, 1260, tt * tt)} rx={26 + i * 5} ry={22 + i * 4} fill="#F4F0E6" k={'ms-tr' + i} shadow={false} />;
+        })}
+      {f < hit && (
+        <g transform={`translate(${mx},${my}) rotate(${ang})`}>
+          <Rect x={-90} y={-22} w={170} h={44} r={20} fill="#D9DCE2" k="ms-m" />
+          <Poly p={[[80, -22], [130, 0], [80, 22]]} fill="#E8364F" k="ms-nose" />
+          <Poly p={[[-90, -22], [-120, -54], [-60, -22]]} fill="#E8364F" k="ms-f1" />
+          <Poly p={[[-90, 22], [-120, 54], [-60, 22]]} fill="#E8364F" k="ms-f2" />
+          <Poly p={star(-110, 0, 30 + (f % 3) * 6, 6, 0.5)} fill="#FF8A1F" k="ms-fire" shadow={false} />
+        </g>
+      )}
+      <Boom x={W * 0.66} y={1230} t={(f - hit) / 30} s={1.3} k="ms-boom" />
+    </g>
+  );
+};
+
+/* ---------------- 2. đấu súng sau bao cát (mũ sắt bị bắn bay) */
+const Soldier: React.FC<{ x: number; y: number; dir: 1 | -1; pop: number; helmetOff: number; f: number; k: string; fire: boolean }> = ({ x, y, dir, pop, helmetOff, f, k, fire }) => (
+  <g transform={`translate(${x},${y - pop * 90}) scale(${dir},1)`}>
+    <Rect x={30} y={-14} w={200} h={22} r={8} fill="#2B2724" k={k + 'gun'} />
+    {fire && <Poly p={star(250, -3, 44 + (f % 2) * 14, 7, 0.45)} fill="#FFD23F" k={k + 'mz'} shadow={false} />}
+    <Ell cx={0} cy={0} rx={62} ry={66} fill="#E9B98F" k={k + 'face'} />
+    <Ell cx={22} cy={-6} rx={9} ry={11} fill="#2B2220" k={k + 'eye'} shadow={false} />
+    <g transform={`translate(${helmetOff * -120},${-helmetOff * 380}) rotate(${helmetOff * -420})`}>
+      <Poly p={[[-74, -20], [-66, -70], [-20, -100], [30, -100], [70, -70], [78, -20]]} fill="#5E7A3A" k={k + 'hel'} />
+    </g>
+  </g>
+);
+const Gunfight: React.FC<P> = ({ f, W, H }) => {
+  const shots = [8, 16, 26, 34, 44, 52, 62, 72];
+  const hitAt = 56;
+  const sh = shake(f, hitAt, 14, 10);
+  return (
+    <g transform={`translate(${sh.x},${sh.y})`}>
+      <Sky top="#9CB8C9" bottom="#D9E4E8" W={W} H={H} id="gf-sky" />
+      <Poly p={[[0, 1200], [W * 0.5, 1150], [W, 1200], [W, H], [0, H]]} fill="#8A9A5B" k="gf-gr" />
+      {/* lính trái + phải nấp sau bao cát, thò lên bắn xen kẽ */}
+      <Soldier x={190} y={1150} dir={1} pop={Math.sin(f / 5) > 0 ? 1 : 0.3} helmetOff={0} f={f} k="gf-a" fire={shots.some((s) => f >= s && f < s + 3 && s % 2 === 0)} />
+      <Soldier x={W - 190} y={1150} dir={-1} pop={f > hitAt ? 0.15 : Math.sin(f / 5 + 2) > 0 ? 1 : 0.3} helmetOff={EZ.o3(ramp(f, hitAt, hitAt + 22))} f={f} k="gf-b" fire={shots.some((s) => f >= s && f < s + 3 && s % 2 === 1) && f < hitAt} />
+      {[0, 1].map((side) =>
+        Array.from({ length: 4 }, (_, i) => (
+          <Ell key={side + '-' + i} cx={side ? W - 320 + (i % 2) * 200 - 100 : 140 + (i % 2) * 200} cy={1230 + Math.floor(i / 2) * -60} rx={110} ry={44} fill="#C8A86A" k={'gf-sb' + side + i} />
+        )),
+      )}
+      {/* đạn bay (vệt) */}
+      {shots.map((s, i) => {
+        const tt = (f - s) / 10;
+        if (tt < 0 || tt > 1) return null;
+        const l2r = i % 2 === 0;
+        const x = l2r ? lerp(440, W - 260, tt) : lerp(W - 440, 260, tt);
+        const y = 1060 + (rnd(i) - 0.5) * 80 - (l2r ? 0 : 0);
+        return <Rect key={i} x={x - 50} y={y} w={100} h={10} r={5} fill="#FFE14D" k={'gf-bl' + i} shadow={false} />;
+      })}
+      {f >= hitAt && f < hitAt + 30 && <Stars x={W - 190} y={1000} f={f} k="gf-st" />}
+    </g>
+  );
+};
+
+/* ---------------- 3. hai ô tô va chạm */
+const CarSide: React.FC<{ x: number; y: number; color: string; dir: 1 | -1; squash: number; k: string }> = ({ x, y, color, dir, squash, k }) => (
+  <g transform={`translate(${x},${y}) scale(${dir * (1 - squash * 0.18)},${1 + squash * 0.08})`}>
+    <Rect x={-200} y={-70} w={400} h={110} r={34} fill={color} k={k + 'b'} />
+    <Rect x={-110} y={-150} w={210} h={96} r={30} fill={color} k={k + 't'} />
+    <Rect x={-90} y={-134} w={80} h={62} r={10} fill="#BFE3EC" k={k + 'w1'} shadow={false} />
+    <Rect x={6} y={-134} w={80} h={62} r={10} fill="#BFE3EC" k={k + 'w2'} shadow={false} />
+    <Ell cx={-120} cy={44} rx={50} ry={50} fill="#2B2220" k={k + 'l'} />
+    <Ell cx={120} cy={44} rx={50} ry={50} fill="#2B2220" k={k + 'r'} />
+    <Ell cx={190} cy={-30} rx={16} ry={14} fill="#FFE14D" k={k + 'hl'} shadow={false} />
+  </g>
+);
+const CarCrash: React.FC<P> = ({ f, W, H }) => {
+  const hit = 34;
+  const sh = shake(f, hit, 30, 16);
+  const appr = EZ.i2(ramp(f, 0, hit));
+  const back = EZ.o3(ramp(f, hit, hit + 18));
+  const xa = f < hit ? lerp(-260, W / 2 - 205, appr) : W / 2 - 205 - back * 120;
+  const xb = f < hit ? lerp(W + 260, W / 2 + 205, appr) : W / 2 + 205 + back * 120;
+  const sq = f >= hit ? 1 - clamp((f - hit) / 10) * 0.6 : 0;
+  const hub = ramp(f, hit + 4, 90);
+  return (
+    <g transform={`translate(${sh.x},${sh.y})`}>
+      <Sky top="#8FC3E8" bottom="#D6ECF7" W={W} H={H} id="cc-sky" />
+      {[0, 1, 2, 3].map((i) => <Rect key={i} x={i * 290 - 30} y={760 - (i % 2) * 120} w={220} h={520 + (i % 2) * 120} r={6} fill={['#C9D3DE', '#AFC0CF', '#BFCBD8', '#A9BBCB'][i]} k={'cc-bd' + i} shadow={false} />)}
+      <Rect x={0} y={1260} w={W} h={H - 1260} r={0} fill="#4A4F57" k="cc-road" shadow={false} />
+      {[0, 1, 2, 3, 4].map((i) => <Rect key={i} x={i * 240 + 30} y={1420} w={140} h={18} r={9} fill="#F4F0E6" k={'cc-ln' + i} shadow={false} />)}
+      <CarSide x={xa} y={1300} color="#E8364F" dir={1} squash={sq} k="cc-a" />
+      <CarSide x={xb} y={1300} color="#2E6FD6" dir={-1} squash={sq} k="cc-b" />
+      {f >= hit && <Poly p={star(W / 2, 1250, 150 * EZ.back(ramp(f, hit, hit + 8)), 9, 0.5)} fill="#FFE14D" k="cc-bang" />}
+      {f >= hit + 8 && <Stars x={W / 2} y={1050} f={f} k="cc-st" />}
+      {/* ốp bánh lăn đi */}
+      {hub > 0 && (
+        <g transform={`translate(${W / 2 + hub * 520},${1350 - Math.abs(Math.sin(hub * 9)) * 80 * (1 - hub)}) rotate(${hub * 900})`}>
+          <Ell cx={0} cy={0} rx={34} ry={34} fill="#C8CDD4" k="cc-hub" />
+          <Rect x={-30} y={-5} w={60} h={10} r={5} fill="#8E98AB" k="cc-hub2" shadow={false} />
+        </g>
+      )}
+      {f >= hit &&
+        [0, 1, 2].map((i) => (
+          <Ell key={i} cx={W / 2 + (i - 1) * 90} cy={1180 - (f - hit) * 4 - i * 30} rx={60 + (f - hit)} ry={50 + (f - hit) * 0.8} fill="#9A9692" k={'cc-sm' + i} shadow={false} opacity={clamp(1 - (f - hit) / 50)} />
+        ))}
+    </g>
+  );
+};
+
+/* ---------------- 4. CSGT đuổi xe */
+const PoliceChase: React.FC<P> = ({ f, W, H }) => {
+  const stop = 66;
+  const speed = f < stop ? 1 : clamp(1 - (f - stop) / 10);
+  const scroll = (f * 38 * Math.min(1, speed + 0.2)) % 260;
+  const gap = lerp(560, 300, EZ.io(ramp(f, 0, stop)));
+  const lightOn = Math.floor(f / 4) % 2 === 0;
+  return (
+    <g>
+      <Sky top="#6FA8DC" bottom="#CFE6F5" W={W} H={H} id="pc-sky" />
+      {Array.from({ length: 6 }, (_, i) => {
+        const x = ((i * 260 - f * 12) % (W + 260) + W + 260) % (W + 260) - 200;
+        return <Rect key={i} x={x} y={820 - (i % 3) * 90} w={180} h={480 + (i % 3) * 90} r={6} fill={['#9FB3C8', '#B7C6D6', '#8EA4BB'][i % 3]} k={'pc-bd' + i} shadow={false} />;
+      })}
+      <Rect x={0} y={1260} w={W} h={H - 1260} r={0} fill="#4A4F57" k="pc-road" shadow={false} />
+      {Array.from({ length: 6 }, (_, i) => <Rect key={i} x={i * 260 - scroll} y={1440} w={150} h={18} r={9} fill="#F4F0E6" k={'pc-ln' + i} shadow={false} />)}
+      {/* vệt tốc độ */}
+      {f < stop && [0, 1, 2, 3].map((i) => <Rect key={i} x={((i * 300 - f * 60) % W + W) % W} y={1180 + i * 40} w={160} h={8} r={4} fill="#FFFFFF" k={'pc-sp' + i} shadow={false} opacity={0.6} />)}
+      <CarSide x={W / 2 + gap / 2 + 40} y={1320} color="#E8B341" dir={1} squash={0} k="pc-car" />
+      <g>
+        <CarSide x={W / 2 - gap / 2 - 60} y={1320} color="#F4F0E6" dir={1} squash={0} k="pc-pol" />
+        <Rect x={W / 2 - gap / 2 - 260} y={1270} w={400} h={22} r={8} fill="#2E6FD6" k="pc-stripe" shadow={false} />
+        <Rect x={W / 2 - gap / 2 - 110} y={1150} w={44} h={26} r={8} fill={lightOn ? '#E8364F' : '#7A1E2A'} k="pc-l1" shadow={false} />
+        <Rect x={W / 2 - gap / 2 - 62} y={1150} w={44} h={26} r={8} fill={lightOn ? '#1F3A7A' : '#4C8DF6'} k="pc-l2" shadow={false} />
+        <Ell cx={W / 2 - gap / 2 - 64} cy={1160} rx={130} ry={60} fill={lightOn ? '#E8364F' : '#4C8DF6'} k="pc-glow" shadow={false} opacity={0.18} />
+      </g>
+      {f >= stop + 4 && <Poly p={star(W / 2 + gap / 2 + 40, 1100, 70 * EZ.back(ramp(f, stop + 4, stop + 12)), 8, 0.5)} fill="#FFD23F" k="pc-ex" />}
+      {f >= stop + 4 && <Rect x={W / 2 + gap / 2 + 34} y={1052} w={12} h={60} r={6} fill="#E8364F" k="pc-ex1" shadow={false} />}
+      {f >= stop + 4 && <Ell cx={W / 2 + gap / 2 + 40} cy={1128} rx={8} ry={8} fill="#E8364F" k="pc-ex2" shadow={false} />}
+    </g>
+  );
+};
+
+/* ---------------- 5. mưa tiền */
+const Note: React.FC<{ k: string }> = ({ k }) => (
+  <g>
+    <Rect x={-80} y={-40} w={160} h={80} r={8} fill="#4CAF6E" k={k + 'n'} />
+    <Ell cx={0} cy={0} rx={24} ry={24} fill="#8FD9A8" k={k + 'c'} shadow={false} />
+  </g>
+);
+const MoneyRain: React.FC<P> = ({ f, W, H }) => (
+  <g>
+    <Sky top="#1E2A44" bottom="#2E4A6B" W={W} H={H} id="mr-sky" />
+    {Array.from({ length: 10 }, (_, i) => <Rect key={i} x={i * 120 - 20} y={300 + (i % 4) * 30} w={4} h={1100} r={2} fill="#FFFFFF" k={'mr-ray' + i} shadow={false} opacity={0.05} />)}
+    {/* đống xu cao dần */}
+    {Array.from({ length: Math.floor(ramp(f, 10, 80) * 9) }, (_, i) => (
+      <g key={i}>
+        <Ell cx={W / 2 + ((i % 3) - 1) * 150} cy={1500 - Math.floor(i / 3) * 34} rx={70} ry={22} fill="#E9A800" k={'mr-c' + i} />
+        <Ell cx={W / 2 + ((i % 3) - 1) * 150} cy={1494 - Math.floor(i / 3) * 34} rx={70} ry={22} fill="#FFC23F" k={'mr-cc' + i} shadow={false} />
+      </g>
+    ))}
+    {Array.from({ length: 22 }, (_, i) => {
+      const t0 = rnd(i) * 40;
+      const tt = (f - t0) / 50;
+      if (tt < 0 || tt > 1.2) return null;
+      const x = rnd(i + 7) * W + Math.sin(f / 7 + i) * 60;
+      const y = lerp(-100, 1500, tt);
+      return (
+        <g key={i} transform={`translate(${x},${y}) rotate(${Math.sin(f / 5 + i) * 35}) scale(${0.8 + rnd(i + 3) * 0.6},${0.6 + Math.abs(Math.sin(f / 4 + i)) * 0.5})`}>
+          <Note k={'mr-n' + i} />
+        </g>
+      );
+    })}
+  </g>
+);
+
+/* ---------------- 6–7. chứng khoán lao dốc / tăng vọt */
+const Chart: React.FC<P & { up: boolean }> = ({ f, W, H, up }) => {
+  const pts: Array<[number, number]> = up
+    ? [[120, 1300], [260, 1220], [380, 1260], [520, 1080], [650, 1120], [790, 860], [900, 620]]
+    : [[120, 760], [260, 820], [380, 760], [520, 900], [640, 860], [760, 1180], [860, 1560]];
+  const prog = EZ.io(ramp(f, 4, 56));
+  const n = 1 + prog * (pts.length - 1);
+  const whole = Math.floor(n);
+  const fr = n - whole;
+  const shown = pts.slice(0, whole);
+  if (whole < pts.length) {
+    const a = pts[whole - 1];
+    const b = pts[whole];
+    shown.push([lerp(a[0], b[0], fr), lerp(a[1], b[1], fr)]);
+  }
+  const tip = shown[shown.length - 1];
+  const crashAt = 58;
+  const sh = up ? { x: 0, y: 0 } : shake(f, crashAt, 22, 14);
+  const col = up ? '#3FB37A' : '#E8364F';
+  const thick = shown.flatMap(([x, y], i) => (i ? [[x, y]] : [[x, y]])) as Pt[];
+  return (
+    <g transform={`translate(${sh.x},${sh.y})`}>
+      <Sky top="#101828" bottom="#1E2A44" W={W} H={H} id={up ? 'su-sky' : 'sd-sky'} />
+      {Array.from({ length: 8 }, (_, i) => <Rect key={i} x={80} y={560 + i * 120} w={W - 160} h={3} r={1} fill="#FFFFFF" k={'ch-g' + i} shadow={false} opacity={0.08} />)}
+      {Array.from({ length: 9 }, (_, i) => {
+        const h = 60 + rnd(i + (up ? 3 : 9)) * 160;
+        return <Rect key={i} x={120 + i * 95} y={1500 - h} w={40} h={h} r={4} fill={rnd(i + 1) > 0.5 ? '#3FB37A' : '#E8364F'} k={'ch-c' + i} shadow={false} opacity={0.25} />;
+      })}
+      {!up && <Rect x={0} y={1500} w={W} h={H - 1500} r={0} fill="#2A2522" k="sd-floor" shadow={false} />}
+      <polyline points={thick.map((p) => p.join(',')).join(' ')} fill="none" stroke={col} strokeWidth={22} strokeLinecap="round" strokeLinejoin="round" />
+      {/* đầu mũi tên / tên lửa */}
+      {up ? (
+        <g transform={`translate(${tip[0] + (f > 56 ? (f - 56) * 6 : 0)},${tip[1] - (f > 56 ? (f - 56) * 26 : 0)}) rotate(-35)`}>
+          <Rect x={-30} y={-80} w={60} h={130} r={26} fill="#F4F0E6" k="su-r" />
+          <Poly p={[[-30, -60], [0, -130], [30, -60]]} fill="#E8364F" k="su-n" />
+          <Poly p={star(0, 70, 36 + (f % 3) * 8, 6, 0.5)} fill="#FF8A1F" k="su-f" shadow={false} />
+        </g>
+      ) : (
+        <g transform={`translate(${tip[0]},${tip[1]})`}>
+          <Poly p={[[-50, -40], [50, -40], [0, 60]]} fill={col} k="sd-arrow" />
+          {/* giọt mồ hôi */}
+          {[0, 1].map((i) => <Ell key={i} cx={-90 + i * 180} cy={-120 + ((f * 4 + i * 30) % 80)} rx={14} ry={20} fill="#7FC8F8" k={'sd-sw' + i} shadow={false} />)}
+        </g>
+      )}
+      {!up && f >= crashAt && (
+        <g>
+          <polyline points="700,1500 780,1560 740,1620 830,1700 800,1780" fill="none" stroke="#120F0D" strokeWidth={10} />
+          {[0, 1, 2, 3].map((i) => <Ell key={i} cx={860 + (i - 1.5) * 120} cy={1480 - (f - crashAt) * 3} rx={50 + (f - crashAt) * 1.5} ry={40 + (f - crashAt)} fill="#8E8A86" k={'sd-d' + i} shadow={false} opacity={clamp(1 - (f - crashAt) / 30)} />)}
+        </g>
+      )}
+      {up && f > 56 && Array.from({ length: 8 }, (_, i) => <Poly key={i} p={star(160 + rnd(i) * 760, 400 + rnd(i + 5) * 600, 20 + rnd(i + 2) * 20, 5, 0.45)} fill="#FFD23F" k={'su-s' + i} shadow={false} opacity={0.5 + 0.5 * Math.sin(f / 3 + i)} />)}
+    </g>
+  );
+};
+
+/* ---------------- 8. vàng lấp lánh */
+const GoldShine: React.FC<P> = ({ f, W, H }) => {
+  const bars: Array<[number, number]> = [[W / 2 - 170, 1420], [W / 2 + 10, 1420], [W / 2 - 80, 1300], [W / 2 - 170, 1180], [W / 2 + 10, 1180]];
+  return (
+    <g>
+      <Sky top="#2A1E0A" bottom="#4A3410" W={W} H={H} id="gs-sky" />
+      <g transform={`translate(${W / 2},1260) rotate(${f * 1.2})`}>
+        {Array.from({ length: 14 }, (_, i) => <Poly key={i} p={[[0, 0], [Math.cos((i / 14) * Math.PI * 2) * 900, Math.sin((i / 14) * Math.PI * 2) * 900], [Math.cos(((i + 0.4) / 14) * Math.PI * 2) * 900, Math.sin(((i + 0.4) / 14) * Math.PI * 2) * 900]]} fill="#FFD84D" k={'gs-r' + i} shadow={false} opacity={0.12} />)}
+      </g>
+      {bars.map(([x, y], i) => {
+        const t0 = 6 + i * 9;
+        const tt = EZ.o3(ramp(f, t0, t0 + 10));
+        if (f < t0) return null;
+        return (
+          <g key={i} transform={`translate(0,${(1 - tt) * -900})`}>
+            <Poly p={[[x, y + 100], [x + 30, y], [x + 150, y], [x + 180, y + 100]]} fill="#E9A800" k={'gs-b' + i} />
+            <Poly p={[[x + 34, y + 12], [x + 146, y + 12], [x + 156, y + 46], [x + 24, y + 46]]} fill="#FFE07A" k={'gs-h' + i} shadow={false} />
+          </g>
+        );
+      })}
+      {Array.from({ length: 10 }, (_, i) => {
+        const tw = Math.max(0, Math.sin(f / 4 + i * 1.7));
+        return <Poly key={i} p={star(W / 2 - 300 + rnd(i) * 600, 1000 + rnd(i + 4) * 500, 30 * tw + 4, 4, 0.25)} fill="#FFFFFF" k={'gs-sp' + i} shadow={false} />;
+      })}
+    </g>
+  );
+};
+
+/* ---------------- 9. xe cứu hỏa dập lửa */
+const Flame: React.FC<{ x: number; y: number; s: number; f: number; k: string }> = ({ x, y, s, f, k }) =>
+  s <= 0.02 ? null : (
+    <g transform={`translate(${x},${y}) scale(${s * (1 + Math.sin(f / 2 + x) * 0.08)})`}>
+      <Poly p={[[-50, 0], [-40, -70], [-12, -40], [0, -120], [16, -50], [40, -80], [50, 0]]} fill="#FF6A1F" k={k + 'a'} />
+      <Poly p={[[-26, 0], [-18, -40], [0, -70], [18, -36], [26, 0]]} fill="#FFD23F" k={k + 'b'} shadow={false} />
+    </g>
+  );
+const FireTruck: React.FC<P> = ({ f, W, H }) => {
+  const arrive = EZ.o3(ramp(f, 0, 34));
+  const spray = ramp(f, 36, 60);
+  const out = ramp(f, 50, 90);
+  const tx = lerp(-460, 230, arrive);
+  return (
+    <g>
+      <Sky top="#4B3A52" bottom="#B07A6A" W={W} H={H} id="ft-sky" />
+      <Rect x={540} y={700} w={420} h={600} r={10} fill="#C98F6A" k="ft-b" />
+      {Array.from({ length: 6 }, (_, i) => (
+        <g key={i}>
+          <Rect x={580 + (i % 2) * 190} y={760 + Math.floor(i / 2) * 170} w={150} h={110} r={6} fill={out < 1 ? '#FFB347' : '#3B4A5A'} k={'ft-w' + i} shadow={false} />
+          <Flame x={655 + (i % 2) * 190} y={800 + Math.floor(i / 2) * 170} s={1 - out} f={f} k={'ft-f' + i} />
+        </g>
+      ))}
+      {out > 0 && [0, 1, 2].map((i) => <Ell key={i} cx={650 + i * 130} cy={680 - out * 200 - i * 30} rx={70 + out * 40} ry={50 + out * 30} fill="#E6E2DC" k={'ft-st' + i} shadow={false} opacity={0.7 * out} />)}
+      <Rect x={0} y={1300} w={W} h={H - 1300} r={0} fill="#4A4F57" k="ft-road" shadow={false} />
+      <g transform={`translate(${tx},1340)`}>
+        <Rect x={-200} y={-150} w={330} h={160} r={18} fill="#E8364F" k="ft-body" />
+        <Rect x={110} y={-200} w={130} h={210} r={18} fill="#E8364F" k="ft-cab" />
+        <Rect x={140} y={-180} w={80} h={70} r={8} fill="#BFE3EC" k="ft-win" shadow={false} />
+        <Rect x={-180} y={-190} w={280} h={20} r={6} fill="#C8CDD4" k="ft-lad" />
+        <Ell cx={-120} cy={20} rx={46} ry={46} fill="#2B2220" k="ft-wl" />
+        <Ell cx={150} cy={20} rx={46} ry={46} fill="#2B2220" k="ft-wr" />
+        <Rect x={170} y={-222} w={40} h={20} r={6} fill={Math.floor(f / 4) % 2 ? '#4C8DF6' : '#FFFFFF'} k="ft-lt" shadow={false} />
+      </g>
+      {/* vòi nước */}
+      {spray > 0 &&
+        Array.from({ length: 14 }, (_, i) => {
+          const tt = ((f * 0.06 + i / 14) % 1) * spray;
+          const x = lerp(tx + 80, 760, tt);
+          const y = 1160 - Math.sin(tt * Math.PI) * 420 + tt * -120;
+          return <Ell key={i} cx={x} cy={y} rx={30} ry={22} fill="#7FC8F8" k={'ft-wa' + i} shadow={false} opacity={0.85} />;
+        })}
+    </g>
+  );
+};
+
+/* ---------------- 10. búa tòa đập */
+const GavelSlam: React.FC<P> = ({ f, W, H }) => {
+  const hit = 32;
+  const up = f < hit ? EZ.o3(ramp(f, 0, 22)) : 0;
+  const down = f < hit ? EZ.i2(ramp(f, 22, hit)) : 1;
+  const ang = f < hit ? 55 * (up - down) : 0;
+  const sh = shake(f, hit, 30, 14);
+  return (
+    <g transform={`translate(${sh.x},${sh.y})`}>
+      <Sky top="#3B2A20" bottom="#6B4A34" W={W} H={H} id="gv-sky" />
+      {[0, 1, 2, 3].map((i) => <Rect key={i} x={120 + i * 240} y={420} w={70} h={900} r={10} fill="#8A6A4E" k={'gv-col' + i} shadow={false} opacity={0.5} />)}
+      <Rect x={0} y={1380} w={W} h={H - 1380} r={0} fill="#4A3424" k="gv-desk" shadow={false} />
+      <Rect x={W / 2 - 170} y={1300} w={340} h={90} r={14} fill="#8A5A3B" k="gv-block" />
+      {f >= hit && [0, 1, 2].map((i) => <ellipse key={i} cx={W / 2} cy={1300} rx={(f - hit) * (30 + i * 12)} ry={(f - hit) * (7 + i * 3)} fill="none" stroke="#FFE14D" strokeWidth={8} opacity={clamp(1 - (f - hit) / 20)} />)}
+      {/* giấy bay */}
+      {f >= hit &&
+        Array.from({ length: 6 }, (_, i) => {
+          const tt = (f - hit) / 40;
+          return (
+            <g key={i} transform={`translate(${W / 2 + (i - 2.5) * 140 * (0.4 + tt)},${1250 - Math.sin(Math.min(1, tt) * Math.PI) * (260 + i * 30)}) rotate(${tt * 300 * (i % 2 ? 1 : -1)})`}>
+              <Rect x={-50} y={-64} w={100} h={128} r={4} fill="#F4F0E6" k={'gv-p' + i} />
+            </g>
+          );
+        })}
+      {/* búa: điểm cầm ở đầu cán bên phải, cán nằm ngang, đầu búa đứng thẳng — xoay quanh điểm cầm, mặt búa chạm khối gỗ lúc đập */}
+      <g transform={`translate(${W / 2 + 410},1190) rotate(${ang})`}>
+        <Rect x={-370} y={-18} w={400} h={36} r={16} fill="#6B4430" k="gv-h" />
+        <Rect x={-470} y={-110} w={120} h={220} r={30} fill="#8A5A3B" k="gv-head" />
+        <Rect x={-480} y={-96} w={140} h={26} r={10} fill="#C8963E" k="gv-b1" />
+        <Rect x={-480} y={70} w={140} h={26} r={10} fill="#C8963E" k="gv-b2" />
+      </g>
+      <Flash f={f} at={hit} W={W} H={H} />
+    </g>
+  );
+};
+
+const TPL: Record<string, React.FC<P>> = {
+  missile_strike: MissileStrike,
+  gunfight: Gunfight,
+  car_crash: CarCrash,
+  police_chase: PoliceChase,
+  money_rain: MoneyRain,
+  stock_crash: (p) => <Chart {...p} up={false} />,
+  stock_rise: (p) => <Chart {...p} up />,
+  gold_shine: GoldShine,
+  fire_truck: FireTruck,
+  gavel_slam: GavelSlam,
+};
+export const CUTSCENE_NAMES = Object.keys(TPL);
+
+/** Lớp đoạn hoạt hình: phủ toàn khung trong [start, end), mở/đóng bằng mống mắt tròn, nhãn nhỏ "Minh họa" góc trên trái. */
+export const CutsceneLayer: React.FC<{ cuts?: Cut[]; frame: number; W: number; H: number; label?: string }> = ({ cuts, frame, W, H, label }) => {
+  const c = (cuts ?? []).find((x) => frame >= x.start && frame < x.end);
+  if (!c) return null;
+  const C = TPL[c.tpl];
+  if (!C) return null;
+  const f = frame - c.start;
+  const D = c.end - c.start;
+  const open = EZ.o3(clamp(f / 7));
+  const close = clamp((c.end - frame) / 6);
+  const r = Math.hypot(W, H) * Math.min(open, close);
+  return (
+    <AbsoluteFill style={{ zIndex: 70 }}>
+      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: 'absolute', inset: 0 }}>
+        <defs>
+          <clipPath id={'cs-iris-' + c.start}>
+            <circle cx={W / 2} cy={H / 2} r={r} />
+          </clipPath>
+        </defs>
+        <g clipPath={`url(#cs-iris-${c.start})`}>
+          <rect width={W} height={H} fill="#111" />
+          {/* phóng nhẹ 6% để khi rung khung không lộ mép */}
+          <g transform={`translate(${W / 2},${H / 2}) scale(1.06) translate(${-W / 2},${-H / 2})`}>
+            <C f={f} D={D} W={W} H={H} />
+          </g>
+        </g>
+      </svg>
+      {label && (
+        <div style={{ position: 'absolute', left: 24, top: 150, opacity: Math.min(open, close) * 0.85, background: 'rgba(0,0,0,0.55)', color: '#fff', fontFamily: "'Be Vietnam Pro', sans-serif", fontWeight: 700, fontSize: 24, padding: '6px 14px', borderRadius: 8 }}>
+          {label}
+        </div>
+      )}
+    </AbsoluteFill>
+  );
+};

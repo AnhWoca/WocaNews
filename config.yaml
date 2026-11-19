@@ -1,0 +1,223 @@
+# WocaNews — cấu hình (chỉ video tin tức; tách từ AnhWoca Video Studio 2026-11-14)
+# Mọi đường dẫn tương đối tính từ thư mục chứa file này.
+
+brand:
+  name: AnhWoca
+  # Chữ thương hiệu CHỈ in trên áo nam chính (vai trò "lead"). Bộ kiểm tra tự chặn mọi chỗ khác.
+  shirt_text: Woca   # chữ duy nhất trên áo nam chính
+  lead_reference_dir: input/anh-tham-chieu   # bạn bỏ ảnh tham chiếu nam chính vào đây
+
+# Ảnh hook toàn màn hình ở đầu video + thumbnail (dùng chung mọi skill, pipeline/thumbs.py)
+hook:
+  enabled: true
+  seconds: 1.8          # thời gian ảnh hook hiện đầu video
+  tones: { parody: comic, vocab: kids, quaythat: comic, thuam: comic, tintuc: comic }   # tông theo skill/độ tuổi: kids | comic | dark
+
+render:
+  width: 1080
+  height: 1920
+  fps: 24            # chuyển động "on twos" => ~12 hình/giây kiểu stop-motion
+  motion_step: 2     # giữ mỗi tư thế 2 khung
+  crf: 18
+  default_style: cutout
+
+audio:
+  target_lufs: -14
+  true_peak: -1.0
+  music_db_under_voice: -20      # nhạc nền thấp hơn giọng ~20 dB
+  silence:
+    min_gap: 0.5                 # cắt lặng dài hơn 0,5 s
+    pad: 0.1                     # chừa 0,1 s mỗi bên
+    threshold_db: -40
+  max_speedup: 1.10              # tăng tốc tối đa 10%, quá thì báo cần rút gọn câu
+  line_gap: 0.18                 # nghỉ giữa hai câu thoại (giây)
+
+paths:
+  music_dir: assets/music-freepd           # FreePD, CC0
+  sfx_dir: assets/sfx-kenney               # Kenney, CC0
+  fonts_dir: project/vendor/fonts
+  hf_home: models/hf                       # mô hình chạy offline
+  projects: project
+  output: output
+  reference_videos: D:/VDL/downloads
+
+asr:
+  engine: faster-whisper
+  model: small          # căn mốc chữ phụ đề + soát giọng TTS (nhanh)
+  analyze_model: mobiuslabsgmbh/faster-whisper-large-v3-turbo   # chép lời video gốc (chính xác hơn, chậm hơn)
+  compute_type: int8
+  language: auto
+  # câu whisper hay bịa ra khi chỉ có nhạc/tiếng ồn — bỏ khỏi bản chép lời (quay thật, thu âm)
+  hallucinations: ["subscribe cho kênh", "đăng ký kênh", "ghiền mì gõ", "cảm ơn các bạn đã theo dõi", "hẹn gặp lại các bạn trong những video tiếp theo", "thanks for watching", "please subscribe"]
+
+tts:
+  engine: vieneu
+  mode: v3turbo
+  precision: fp32
+
+subtitle:
+  font: BeVietnamPro-Black
+  size: 72
+  max_chars_per_line: 16
+  # Vùng an toàn 9:16: tránh 15% dưới cùng và cột nút bên phải (~14% chiều rộng)
+  safe_zone:
+    bottom: 0.15
+    right: 0.14
+    top: 0.08
+    left: 0.06
+  y_center: 0.29        # tâm khối phụ đề theo chiều cao (trên đầu nhân vật, ngoài vùng nút)
+
+# Từ đệm dùng cho loại video "voice" (luôn dừng cho bạn duyệt trước khi cắt)
+filler_words:
+  vi: ["ờ", "ừm", "ừ", "à", "ơ", "kiểu", "thì là", "nói chung là"]   # "ừ" vì whisper hay chép "ừm" thành "Ừ"
+  en: ["um", "uh", "like", "you know", "kind of"]
+
+countries:
+  - code: vi
+    lang: vi
+    page: AnhWoca Việt Nam
+    currency: "đồng"
+    music_mood: [Comedy, Upbeat]
+    # Giọng VieNeu-TTS v3 Turbo (chạy offline). Mỗi nhân vật một giọng riêng, xem cast.<vai>.voice
+    narrator_voice: "Thiện Minh"
+    background_palette: { wall: "#EFE6D2", floor: "#D9694A", accent: "#2E8B8B" }
+    cast:
+      lead:      { label: "Nam chính", voice: "Hải Đăng", gender: male, skin: "#E9B98F", hair: side_swept, hair_color: "#1F2537", shirt: "#26304F", pants: "#3E3E48", accessory: glasses, stripes: "#F4F0E6" }
+      friend_m:  { label: "Tùng", voice: "Adam bựa",     gender: male, skin: "#DDA97C", hair: buzz,        hair_color: "#2A2222", shirt: "#E8B341", pants: "#5A4636", accessory: none }
+      friend_f:  { label: "Linh", voice: "Trúc Ly",     gender: female, skin: "#F0C29E", hair: long,      hair_color: "#231C1C", shirt: "#D9694A", pants: "#2B3A55", accessory: none }
+      mom:       { label: "Mẹ", voice: "Ngọc Huyền",       gender: female, skin: "#E2B08A", hair: bun,       hair_color: "#3A2D2A", shirt: "#B5651D", pants: "#2B3A55", accessory: none }
+      dad:       { label: "Bố", voice: "Phạm Tuyên",       gender: male, skin: "#D59E74", hair: side_part,   hair_color: "#3B3333", shirt: "#F4F0E6", pants: "#5A4636", accessory: glasses }
+      boss:      { label: "Sếp", voice: "Quang Sơn",      gender: male, skin: "#E0AE86", hair: side_part,   hair_color: "#151212", shirt: "#4A4A52", pants: "#2B3A55", accessory: tie }
+
+  # Tiếng Anh (Mỹ). TTS: Kokoro-82M offline (models/kokoro). Giọng: am_* nam, af_* nữ (Mỹ); bm_*/bf_* (Anh)
+  - code: en
+    lang: en
+    tts_engine: kokoro
+    page: AnhWoca English
+    currency: "dollars"
+    music_mood: [Comedy, Upbeat]
+    narrator_voice: "am_adam"
+    background_palette: { wall: "#E9E4DA", floor: "#B5583F", accent: "#3E7CA6" }
+    cast:
+      lead:      { label: "Lead", voice: "am_michael", gender: male,   skin: "#F1C7A5", hair: side_swept,   hair_color: "#1F2537", shirt: "#26304F", pants: "#3E3E48", accessory: glasses, stripes: "#F4F0E6" }
+      friend_m:  { label: "Jake", voice: "am_puck",    gender: male,   skin: "#B97A55", hair: buzz,        hair_color: "#1E1A1A", shirt: "#D9694A", pants: "#4A4A52", accessory: none }
+      friend_f:  { label: "Emma", voice: "af_heart",   gender: female, skin: "#F4D1B5", hair: long,        hair_color: "#C9963E", shirt: "#E8B341", pants: "#2B3A55", accessory: none }
+      mom:       { label: "Mom",  voice: "af_sarah",   gender: female, skin: "#EBC3A3", hair: bun,         hair_color: "#7A4E2D", shirt: "#8FB7A6", pants: "#2B3A55", accessory: none }
+      dad:       { label: "Dad",  voice: "am_onyx",    gender: male,   skin: "#E5B593", hair: side_part,   hair_color: "#8A8A8A", shirt: "#F4F0E6", pants: "#5A4636", accessory: glasses }
+      boss:      { label: "Boss", voice: "bm_george",  gender: male,   skin: "#D8A27E", hair: side_part,   hair_color: "#2A2222", shirt: "#4A4A52", pants: "#2B3A55", accessory: tie }
+
+  # Tiếng Ả Rập (giọng vùng Levant/vùng Vịnh). TTS: Piper ar_JO-kareem (offline, một giọng nam —
+  # mỗi nhân vật lệch cao độ "+n/-n" nửa cung). Giấy phép bộ dữ liệu giọng CHƯA RÕ, xem models/piper/MODEL_CARD.
+  - code: ar
+    lang: ar
+    rtl: true
+    tts_engine: piper
+    tts_model: models/piper/ar_JO-kareem-medium.onnx
+    tts_speed: 1.15            # giọng gốc đọc khá chậm
+    subtitle_font: noto-sans-arabic/NotoSansArabic.ttf
+    page: AnhWoca عربي
+    currency: "ريال"
+    music_mood: [Comedy, Upbeat]
+    narrator_voice: "+0"
+    background_palette: { wall: "#F1E4CC", floor: "#C8915E", accent: "#2E8B8B" }
+    cast:
+      lead:      { label: "Woca",  voice: "+0",  gender: male,   skin: "#D9A47A", hair: side_swept, hair_color: "#1F2537", shirt: "#26304F", pants: "#3E3E48", accessory: glasses, stripes: "#F4F0E6" }
+      friend_m:  { label: "خالد",  voice: "-3",  gender: male,   skin: "#B9835C", hair: buzz,        hair_color: "#1A1414", shirt: "#E8B341", pants: "#5A4636", accessory: none }
+      friend_f:  { label: "سارة",  voice: "+5",  gender: female, skin: "#E3B48D", hair: long,        hair_color: "#2A1E1A", shirt: "#D9694A", pants: "#2B3A55", accessory: none }
+      mom:       { label: "أمي",   voice: "+4",  gender: female, skin: "#D7A47E", hair: bun,         hair_color: "#3A2D2A", shirt: "#8FB7A6", pants: "#2B3A55", accessory: none }
+      dad:       { label: "أبي",   voice: "-4",  gender: male,   skin: "#C99470", hair: side_part,   hair_color: "#6E6A66", shirt: "#F4F0E6", pants: "#5A4636", accessory: glasses }
+      boss:      { label: "المدير", voice: "-2", gender: male,   skin: "#CF9B74", hair: side_part,   hair_color: "#151212", shirt: "#4A4A52", pants: "#2B3A55", accessory: tie }
+
+# Khoảng DỪNG cuối video (giây) cho làm lại / quay thật / thu âm / tin tức: giữ hình + câu chốt cuối để người xem kịp đọc.
+# Từ vựng có màn tổng kết riêng (vocab.final_hold).
+end_hold: 4
+
+# Hiệu ứng âm thanh (Kenney, CC0) — đường dẫn tương đối trong paths.sfx_dir
+sfx:
+  punchline: "impact-sounds/Audio/impactBell_heavy_000.ogg"
+  punchline_sting: "music-jingles/Audio/Pizzicato jingles/jingles_PIZZI04.ogg"
+  scene_change: "interface-sounds/Audio/maximize_006.ogg"
+  enter: "interface-sounds/Audio/drop_002.ogg"
+  gain_db: -8
+
+# Cấu hình gốc của gói đồ họa chuyển động (tin tức lấy quaythat.motion làm mặc định) — giữ nguyên tên khóa
+quaythat:
+  asr_prompt: "Ờ, ừm, à, thì là, kiểu, nói chung là... Mình nói chuyện tự nhiên."   # mồi để whisper chép CẢ từ đệm
+  filler_gap: 0.15            # từ đệm chỉ cắt khi có ngắt nghỉ ≥ 0,15 s trước HOẶC sau (đứng riêng)
+  subtitle:
+    min_words: 2
+    max_words: 4
+    max_chars: 16
+    size: 86                  # cỡ chữ (px, khung 1080x1920)
+    y: 0.70                   # tâm phụ đề theo chiều cao (trên vùng 15% đáy); tự dời nếu đè mặt
+    font: be-vietnam-pro/BeVietnamPro-Black.ttf
+  emphasis_per_minute: 4      # chữ nhấn mạnh tối đa / phút
+  icons_per_minute: 8         # sticker tối đa / phút (nhiều hình dán bám sát lời nói)
+  zoom: { scale: 1.12, max_per_minute: 4 }
+  color: { target_luma: 0.50, max_brightness: 0.08, saturation: 1.10, contrast: 1.05 }
+  denoise: "highpass=f=70,afftdn=nf=-28"     # khử ồn nhẹ (ffmpeg)
+  sfx:
+    enabled: false            # bật bằng --sfx
+    pop: "interface-sounds/Audio/drop_002.ogg"
+    whoosh: "interface-sounds/Audio/maximize_006.ogg"
+    gain_db: -14
+  hashtags: [5, 8]
+  motion:                     # GÓI ĐỒ HỌA CHUYỂN ĐỘNG (giai đoạn A): Claude chọn mẫu theo câu nói
+    enabled: true
+    per_minute: 10            # số beat tối đa / phút
+    full_ratio: 0.4           # màn toàn khung tối đa 40% thời lượng
+    sfx: true                 # âm thanh theo chuyển động (Kenney CC0)
+    sfx_gain_db: -16
+    sfx_files:
+      whoosh_in: "interface-sounds/Audio/maximize_006.ogg"
+      whoosh_out: "interface-sounds/Audio/minimize_002.ogg"
+      pop: "interface-sounds/Audio/drop_002.ogg"
+      type: "interface-sounds/Audio/click_002.ogg"
+      tick: "interface-sounds/Audio/confirmation_002.ogg"
+    brand: { bg: "#F3EEE6", ink: "#1D1A17", accent: "#B5462E", hi: "#FFD23F", muted: "#8C857B", card: "#FFFFFF", dark: "#1B1B1D" }
+  spelling:                   # sửa chính tả cố định (sau whisper), thêm tùy ý
+    "ko": "không"
+    "k": "không"
+    "dc": "được"
+    "vs": "với"
+    "youtube": "YouTube"
+    "tiktok": "TikTok"
+    "facebook": "Facebook"
+
+tintuc:
+  cutscenes:                  # đoạn hoạt hình minh họa chen sau câu nổi bật (pipeline/cutscenes.py)
+    enabled: true
+    max: 2                     # tối đa mỗi video (tin dài > 14 câu: 3)
+    sfx_gain_db: -10
+  motion: { full_ratio: 0.5 }              # đồ họa chuyển động: màn toàn khung tối đa 50% (mặc định khác lấy theo quaythat.motion)
+  words_per_second: { vi: 2.9, en: 2.5 }   # ước lượng tốc độ đọc để tính số chữ theo thời lượng
+  min_sources: 2
+  max_sources: 3
+  max_quote_words: 20                      # tối đa MỘT trích dẫn ngắn, kèm nguồn
+  line_gap: 0.28                           # nghỉ giữa hai câu (giây)
+  setting: auto                            # bối cảnh: auto = theo chủ đề tin (script.json "background" hoặc đoán từ khóa); hoặc tên cố định trong pipeline/settings.py THEMES
+  sensitive_topics: ["chính trị", "bầu cử", "tôn giáo", "chiến tranh", "khủng bố", "tội phạm", "điều tra", "xét xử",
+                     "tai nạn chết người", "thảm họa", "dịch bệnh", "politics", "election", "religion", "war", "investigation", "trial"]
+  subtitle:
+    min_words: 2
+    max_words: 4
+    max_chars: 16
+    size: 80
+    font: be-vietnam-pro/BeVietnamPro-Black.ttf
+  music:
+    enabled: true
+    moods: [Zoned]                         # FreePD CC0, nhạc nền nhẹ (ambient), trung tính
+    duck_db: -28
+    pause_db: -20
+
+# Ảnh THẬT có giấy phép (CC0 / phạm vi công cộng / CC BY) — CẦN MẠNG
+images:
+  enabled: false            # ẢNH KHO (Wikimedia/Openverse) TẮT — người dùng 2026-11-19: hay không liên quan tin → minh họa vẽ bằng code (DRAW_RULE); ảnh người dùng đính kèm vẫn dùng
+  per_query: 4              # số ảnh ứng viên mỗi chỗ cần ảnh
+  auto_pick: false          # (không dùng khi enabled: false) --auto tự lấy ảnh kho đầu tiên mỗi câu
+
+# Tab "Nguồn Tin" — chủ đề nóng trong ngày từ AP, CNN, NYT, NBC, ABC (chỉ tham khảo tiêu đề/tóm tắt) — CẦN MẠNG
+nguontin:
+  translate: true             # dịch tiêu đề + tóm tắt sang tiếng Việt bằng Claude Code trên máy (tốn ~1–3 lượt mỗi lần có tin mới)
+  translate_model: haiku      # mô hình nhỏ cho việc dịch (trống = mô hình mặc định)
+  translate_top: 60           # chỉ dịch N cụm tin đầu danh sách

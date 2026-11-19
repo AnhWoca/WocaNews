@@ -1,0 +1,46 @@
+/* Cột trái khung xem video trong Thư viện: thông tin để đăng lên nền tảng (file riêng, không sửa app.css) */
+.player-modal .dialog { max-width: 96vw; }
+.post-side { width: 360px; padding: 20px 20px; display: flex; flex-direction: column; gap: 12px; overflow: auto; max-height: min(92vh, 712px); border-right: 1px solid var(--line-2); background: var(--panel-2); }
+.post-side > * { flex-shrink: 0; }
+.post-h { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.post-h b { text-transform: capitalize; }
+.seg.post-tabs { display: flex; flex-wrap: nowrap; }
+.seg.post-tabs button { flex: 1; padding: 0 6px; font-size: 12px; white-space: nowrap; }
+.post-field { display: flex; flex-direction: column; gap: 6px; }
+.post-fh { display: flex; align-items: center; gap: 8px; }
+.post-label { font-weight: 700; font-size: 13px; text-transform: capitalize; }
+.post-count { flex: 1; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.post-count.over { color: #d23c2a; font-weight: 700; }
+.post-fh .btn.done { border-color: #2f9e62; color: #2f9e62; }
+.post-text { background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r-sm); padding: 9px 11px; font-size: 13px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 168px; overflow: auto; user-select: text; }
+.post-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.post-tag { font-size: 12px; padding: 3px 9px; border-radius: 99px; background: var(--panel); border: 1px solid var(--line-2); cursor: pointer; }
+.post-tag:hover { border-color: var(--accent-2); }
+.post-notes { margin: 0; padding-left: 18px; font-size: 12px; color: var(--ink-2); display: flex; flex-direction: column; gap: 4px; }
+.post-foot { font-size: 11px; line-height: 1.4; }
+@media (max-width: 1180px) {
+  .player-modal .dialog { flex-direction: column; overflow: auto; max-height: 94vh; }
+  .post-side, .player-side { width: auto; max-height: none; border-right: 0; }
+  .player-modal video { margin: 0 auto; }
+}
+
+/* Bước Xuất video (mọi trang dự án): video bên trái, tab tài liệu/đăng video chiếm phần còn lại bên phải */
+.stack.export-step { display: flex; flex-direction: column; gap: 12px; }
+.scroll.fit .stack.export-step { overflow: hidden !important; }
+.export-split { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.scroll.fit .export-split { flex: 1 1 0; min-height: 0; }
+.export-split .videos { flex-direction: column; flex-wrap: nowrap; overflow: auto; min-height: 0; }
+.scroll.fit .export-split .videos figure { height: 100%; width: auto; min-height: 0; flex: 0 0 auto; }
+.scroll.fit .export-split .videos video { flex: 1 1 0; min-height: 0; width: auto; max-width: 340px; height: auto; }
+.export-split .videos figcaption { min-width: 240px; }
+.export-docs { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; }
+.export-docs > .seg { align-self: flex-start; }
+.export-docs pre.doc { flex: 1 1 auto; min-height: 0; max-height: none; }
+.scroll:not(.fit) .export-docs pre.doc { max-height: 70vh; }
+.export-docs .post-side { width: auto; max-height: none; flex: 1 1 auto; min-height: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.export-docs .post-side .post-h { display: none; }
+.export-docs .post-side .post-text { background: var(--panel-2); max-height: 220px; }
+.export-docs .seg.post-tabs { align-self: flex-start; }
+.export-docs .seg.post-tabs button { flex: none; padding: 0 14px; }
+@media (max-width: 900px) { .export-split { grid-template-columns: 1fr; } }
+.player-modal .video-off { width: min(400px, 80vw); aspect-ratio: 9 / 16; background: #000; }
