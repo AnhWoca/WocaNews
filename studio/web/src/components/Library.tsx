@@ -1,3 +1,5 @@
+import { SafetyCard } from './SafetyCard';
+import { UsageLine } from './UsageLine';
 import React, { useMemo, useRef, useState } from 'react';
 import { api, Json } from '../api';
 import { fileName } from '../fileName';
@@ -35,6 +37,7 @@ export const Library: React.FC<{
   const [open, setOpen] = useState<Json | null>(null);
   const [confirmDel, setConfirmDel] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [alsoProject, setAlsoProject] = useState(false); // xóa luôn dự án (chỉ khi đây là video cuối của dự án)
   const videoRef = useRef<HTMLVideoElement>(null);
   const remove = async () => {
     if (!open) return;
@@ -48,9 +51,19 @@ export const Library: React.FC<{
     setDeleting(true);
     try {
       const r = await api.deleteVideo(open.file);
-      notify?.(`Đã chuyển video vào thùng rác (${r.trash}) — có thể khôi phục`);
+      let msg = `Đã chuyển video vào thùng rác (${r.trash}) — có thể khôi phục`;
+      if (alsoProject && canDelProject) {
+        try {
+          await api.deleteProject(open.project);
+          msg = `Đã chuyển video và dự án “${open.project}” vào thùng rác — có thể khôi phục`;
+        } catch (e) {
+          msg += ` · Chưa xóa được dự án: ${(e as Error).message}`;
+        }
+      }
+      notify?.(msg);
       setOpen(null);
       setConfirmDel(false);
+      setAlsoProject(false);
       onChanged?.();
     } catch (e) {
       notify?.((e as Error).message, true);
@@ -58,6 +71,9 @@ export const Library: React.FC<{
       setDeleting(false);
     }
   };
+  // các video khác cùng dự án (mọi ngôn ngữ) — còn video khác thì không xóa dự án được
+  const sameProject = open ? items.filter((x) => x.project === open.project && x.file !== open.file).length : 0;
+  const canDelProject = !!open && sameProject === 0;
   const countries = useMemo(() => Array.from(new Set(items.map((x) => x.country))), [items]);
   const shown = items.filter(
     (x) =>
@@ -240,29 +256,54 @@ export const Library: React.FC<{
                   <Icon name="folder" size={16} /> Mở dự án
                 </button>
               </div>
+              {open.type === 'tin-tuc' && <UsageLine name={open.project} />}
+              {open.type === 'tin-tuc' && <SafetyCard name={open.project} lang={open.country} compact notify={notify} />}
               <div className="ps-sep" />
               <button className="btn danger full" onClick={() => setConfirmDel(true)}>
                 <Icon name="trash" size={16} /> Xóa video
               </button>
-              {confirmDel && (
-                <div className="confirm">
-                  <b>Xóa video này khỏi thư viện?</b>
-                  <span className="muted">
-                    {open.file.includes('/final.mp4')
-                      ? 'Chuyển cả thư mục kết quả của ngôn ngữ này (video, ảnh thu nhỏ, phụ đề, tiêu đề/mô tả, báo cáo) vào thùng rác output/_trash.'
-                      : 'Chuyển video và ảnh thu nhỏ/ảnh bìa/báo cáo đi kèm vào thùng rác output/_trash.'}{' '}
-                    Dự án và kịch bản vẫn giữ nguyên, có thể xuất lại.
-                  </span>
-                  <div className="actions">
-                    <button className="btn" onClick={() => setConfirmDel(false)} disabled={deleting}>
-                      Hủy
-                    </button>
-                    <button className="btn danger-solid" onClick={remove} disabled={deleting}>
-                      {deleting ? 'Đang xóa…' : 'Xóa'}
-                    </button>
-                  </div>
-                </div>
-              )}
+            </div>
+          </div>
+        </div>
+      )}
+      {/* popup xác nhận xóa video (+ tùy chọn xóa luôn dự án) */}
+      {open && confirmDel && (
+        <div className="modal" onClick={() => !deleting && (setConfirmDel(false), setAlsoProject(false))}>
+          <div className="dialog del-dlg" onClick={(e) => e.stopPropagation()}>
+            <div className="del-h">
+              <span className="del-ic">
+                <Icon name="trash" size={20} />
+              </span>
+              <div className="grow">
+                <h2>Xóa video này?</h2>
+                <div className="muted no-cap del-name">{open.seoTitle || open.title}</div>
+              </div>
+            </div>
+            <p className="muted no-cap del-txt">
+              {open.file.includes('/final.mp4')
+                ? 'Chuyển cả thư mục kết quả của ngôn ngữ này (video, ảnh thu nhỏ, phụ đề, tiêu đề/mô tả, báo cáo) vào thùng rác output/_trash.'
+                : 'Chuyển video và ảnh thu nhỏ/ảnh bìa/báo cáo đi kèm vào thùng rác output/_trash.'}{' '}
+              Có thể khôi phục.
+            </p>
+            <label className={'del-proj' + (alsoProject ? ' on' : '') + (canDelProject ? '' : ' off')}>
+              <input type="checkbox" checked={alsoProject && canDelProject} disabled={!canDelProject || deleting} onChange={(e) => setAlsoProject(e.target.checked)} />
+              <span>
+                <b>Xóa luôn dự án “{open.project}”</b>
+                <small className="no-cap">
+                  {canDelProject
+                    ? 'Kịch bản, nguồn, giọng đọc đã tạo cũng vào thùng rác project/_trash — không xuất lại được nữa.'
+                    : `Dự án còn ${sameProject} video khác — xóa hết các video đó trước mới xóa được dự án.`}
+                </small>
+              </span>
+            </label>
+            {!alsoProject && <p className="muted no-cap del-txt">Không chọn: dự án và kịch bản vẫn giữ nguyên, có thể xuất lại.</p>}
+            <div className="dialog-f del-f">
+              <button className="btn" onClick={() => (setConfirmDel(false), setAlsoProject(false))} disabled={deleting}>
+                Hủy
+              </button>
+              <button className="btn danger-solid" onClick={remove} disabled={deleting}>
+                <Icon name="trash" size={16} /> {deleting ? 'Đang xóa…' : alsoProject && canDelProject ? 'Xóa video và dự án' : 'Xóa video'}
+              </button>
             </div>
           </div>
         </div>

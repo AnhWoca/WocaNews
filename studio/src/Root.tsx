@@ -36,7 +36,7 @@ export const RemotionRoot: React.FC = () => (
       width={1620} height={2000} fps={24} durationInFrames={60} />
     {/* Xem thử một đoạn hoạt hình minh họa: --props='{"tpl":"missile_strike"}' */}
     <Composition id="CutscenePreview" component={CutscenePreview as unknown as React.FC<Record<string, unknown>>} defaultProps={{ tpl: 'missile_strike' } as unknown as Record<string, unknown>}
-      width={1080} height={1920} fps={30} durationInFrames={105} />
+      width={1080} height={1920} fps={30} durationInFrames={150} />
     {/* Bảng tham chiếu nam chính (input/anh-tham-chieu/NamChinh.png) */}
     <Composition
       id="RefSheet"

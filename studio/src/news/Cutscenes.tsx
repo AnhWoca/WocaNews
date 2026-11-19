@@ -7,7 +7,9 @@ import { EZ, clamp, Pt } from '../lib/kit';
  * ĐOẠN HOẠT HÌNH MINH HỌA (vẽ bằng code, hài nhẹ) chen vào tin sau câu nổi bật — pipeline/cutscenes.py chọn mẫu + dừng giọng.
  * Khung 1080x1920, mỗi đoạn ~3 s. Không chữ (trừ nhãn nhỏ "Minh họa"), không người thật, không logo.
  */
-export type Cut = { start: number; end: number; tpl: string; seed?: number };
+import { CutSpec, SpecCut } from './CutsceneSpec';
+
+export type Cut = { start: number; end: number; tpl: string; seed?: number; spec?: CutSpec | null };
 type P = { f: number; D: number; W: number; H: number };
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -466,7 +468,7 @@ export const CutsceneLayer: React.FC<{ cuts?: Cut[]; frame: number; W: number; H
   const c = (cuts ?? []).find((x) => frame >= x.start && frame < x.end);
   if (!c) return null;
   const C = TPL[c.tpl];
-  if (!C) return null;
+  if (!C && !c.spec) return null; // mẫu vẽ sẵn hoặc hoạt cảnh từ công thức (Thư Viện Hoạt Cảnh)
   const f = frame - c.start;
   const D = c.end - c.start;
   const open = EZ.o3(clamp(f / 7));
@@ -484,7 +486,7 @@ export const CutsceneLayer: React.FC<{ cuts?: Cut[]; frame: number; W: number; H
           <rect width={W} height={H} fill="#111" />
           {/* phóng nhẹ 6% để khi rung khung không lộ mép */}
           <g transform={`translate(${W / 2},${H / 2}) scale(1.06) translate(${-W / 2},${-H / 2})`}>
-            <C f={f} D={D} W={W} H={H} />
+            {c.spec ? <SpecCut spec={c.spec} f={f} W={W} H={H} seed={String(c.seed ?? '')} /> : C && <C f={f} D={D} W={W} H={H} />}
           </g>
         </g>
       </svg>

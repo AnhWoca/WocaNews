@@ -33,12 +33,47 @@ const Meter: React.FC<{ label: string; w?: Json }> = ({ label, w }) => {
   );
 };
 
+/** Vòng tròn % lượt còn lại (tô theo phần còn lại, màu theo mức). */
+const Ring: React.FC<{ w?: Json; size?: number; label?: string }> = ({ w, size = 38, label }) => {
+  const used = pct(w?.utilization);
+  const left = used == null ? null : Math.max(0, 100 - used);
+  const tone = left == null ? '' : left <= 10 ? 'bad' : left <= 30 ? 'warn' : 'ok';
+  const r = size / 2 - 3.5;
+  const c = 2 * Math.PI * r;
+  return (
+    <span className={'ring ' + tone} title={label ? `${label}: còn ${left ?? '—'}%${w?.resetsAt ? ' · ' + resetIn(w.resetsAt) : ''}` : undefined} style={{ width: size, height: size }}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+        <circle cx={size / 2} cy={size / 2} r={r} className="ring-bg" />
+        <circle cx={size / 2} cy={size / 2} r={r} className="ring-fg" strokeDasharray={`${(c * (left ?? 0)) / 100} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+      </svg>
+      <b>{left == null ? '—' : left}</b>
+    </span>
+  );
+};
+
 /** Ô "Tài khoản Claude" (cuối cột trái): tài khoản đang dùng, % lượt còn lại khung 5 giờ + 7 ngày, đổi tài khoản. */
 export const ClaudeAccount: React.FC<{ notify: (m: string, err?: boolean) => void; bump: number }> = ({ notify, bump }) => {
   const [a, setA] = useState<Json>(null);
   const [busy, setBusy] = useState('');
   const [menu, setMenu] = useState(false);
+  const [open, setOpen] = useState(false); // mặc định thu gọn: vòng tròn % — bấm để xem chi tiết
+  const box = useRef<HTMLDivElement>(null);
   const waitLogin = useRef<number>();
+  // bấm ra ngoài: đóng menu tài khoản + thu gọn ô mức dùng
+  useEffect(() => {
+    if (!menu && !open) return;
+    const h = (e: MouseEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) {
+        setMenu(false);
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', h);
+    return () => document.removeEventListener('mousedown', h);
+  }, [menu, open]);
+  useEffect(() => {
+    if (bump > 0) setOpen(true); // được gọi mở (vd hết lượt → đổi tài khoản)
+  }, [bump]);
   const load = useCallback((fresh = false) => api.claude(fresh).then(setA).catch(() => undefined), []);
   useEffect(() => {
     load();
@@ -103,8 +138,32 @@ export const ClaudeAccount: React.FC<{ notify: (m: string, err?: boolean) => voi
 
   if (!a) return null;
   const u = a.usage;
+  if (!open) {
+    // dạng gọn: vòng tròn % còn lại khung 5 giờ (+ 7 ngày nhỏ), bấm để mở chi tiết
+    return (
+      <div className="acct acct-mini" ref={box}>
+        <button className="acct-mini-btn" onClick={() => setOpen(true)} title="Bấm để xem chi tiết tài khoản Claude">
+          {a.loggedIn ? (
+            <>
+              <Ring w={u?.fiveHour} label="Khung 5 giờ" />
+              <span className="acct-mini-t no-cap">
+                <b>Claude</b>
+                <small>Còn {pct(u?.fiveHour?.utilization) == null ? '—' : Math.max(0, 100 - (pct(u?.fiveHour?.utilization) ?? 0))}% khung 5 giờ</small>
+              </span>
+              <Ring w={u?.sevenDay} size={26} label="Khung 7 ngày" />
+            </>
+          ) : (
+            <span className="acct-mini-t no-cap">
+              <b>Claude</b>
+              <small>{!a.installed ? 'Chưa cài Claude Code' : 'Chưa đăng nhập — bấm để đăng nhập'}</small>
+            </span>
+          )}
+        </button>
+      </div>
+    );
+  }
   return (
-    <div className="acct">
+    <div className="acct" ref={box}>
       <div className="acct-h">
         <span className="acct-ic">
           <Icon name="sparkle" size={11} />
@@ -115,6 +174,9 @@ export const ClaudeAccount: React.FC<{ notify: (m: string, err?: boolean) => voi
         {a.plan && <span className="plan">{String(a.plan).toUpperCase()}</span>}
         <button className="icon-btn side-ic" title="Tùy chọn tài khoản" onClick={() => setMenu((m) => !m)}>
           <Icon name="more" size={16} />
+        </button>
+        <button className="icon-btn side-ic" title="Thu gọn" onClick={() => (setMenu(false), setOpen(false))}>
+          <Icon name="chevron" size={16} />
         </button>
       </div>
       {a.loggedIn && (

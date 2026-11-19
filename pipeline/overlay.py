@@ -119,6 +119,9 @@ def claude_json(prompt: str, path: Path, step: str, timeout: int = 900, tools: t
     print(f"• Claude: {step}...", flush=True)
     from .claude_acct import run as claude_run
 
+    import os
+
+    os.environ["WOCA_STEP"] = step  # sổ mức dùng Claude ghi theo bước
     r = claude_run(prompt, tools, timeout)
     if r.returncode != 0 and path.exists():  # vd hết lượt Claude ngay SAU khi đã ghi xong file → vẫn dùng nếu JSON hợp lệ
         try:
@@ -153,7 +156,13 @@ def pick_track(cfg, moods: list[str], seed: str) -> Path | None:
     import hashlib
 
     mdir = cfg.path("music_dir")
-    pool = sorted(f for m in moods for f in (mdir / m).glob("*.mp3"))
+    try:  # nhạc ★ trong Thư Viện Âm Thanh được ưu tiên (mọi thể loại)
+        from .amthanh import fav_music
+
+        fav = sorted(fav_music(cfg))
+    except Exception:  # noqa: BLE001
+        fav = []
+    pool = fav or sorted(f for m in moods for f in (mdir / m).glob("*.mp3"))
     if not pool:
         return None
     return pool[int(hashlib.sha1(seed.encode("utf-8")).hexdigest(), 16) % len(pool)]

@@ -143,6 +143,49 @@ USER_PHOTO_RULE = """
 {files}"""
 
 
+REF_PHOTO_RULE = """
+ẢNH MẪU TỪ TIN (người dùng chọn ở tab Nguồn Tin) — CHỈ ĐỂ VẼ LẠI BẰNG CODE, ảnh gốc TUYỆT ĐỐI KHÔNG đưa vào video:
+{files}
+- Đọc (Read) từng ảnh để hiểu cảnh: địa điểm, vật, hiện tượng, hành động, thời tiết/thời điểm.
+- Chuyển MỖI ảnh thành minh họa vẽ bằng code ở câu hợp nội dung nhất: "bg" {{scene, fx, tod}} sát cảnh trong ảnh (thiếu bối cảnh
+  hợp thì thêm vào "new_scenes" theo công thức lớp), "visual" 1–3 hình dán đúng vật trong ảnh, và "cutscene" nếu ảnh là cảnh hợp mẫu.
+- Bố cục, góc nhìn, màu do mình tự dựng — KHÔNG sao chép khung hình/bố cục ảnh; KHÔNG vẽ chân dung người thật nhận diện được;
+  KHÔNG chép chữ, logo, hình mờ (watermark) có trong ảnh.
+- Ảnh KHÔNG phải nguồn tin: mọi thông tin vẫn lấy từ nguồn đã kiểm chứng. KHÔNG beat "photo" và không ghi đường dẫn các ảnh này vào JSON.
+"""
+
+
+def save_ref_photos(pdir: Path, files: list[str]) -> list[dict]:
+    """Ảnh mẫu từ tin → project/<tên>/ref/anh-tin-<i>.<ext> (chỉ cho Claude xem lúc research, KHÔNG vào user_photos/video)."""
+    ref = pdir / "ref"
+    ref.mkdir(parents=True, exist_ok=True)
+    for old in ref.glob("anh-tin-*"):
+        old.unlink()
+    out = []
+    for i, f in enumerate(files):
+        src = Path(f)
+        if not src.is_file() or src.suffix.lower() not in IMG_EXT:
+            raise SystemExit(f"Không đọc được ảnh mẫu (jpg/png/webp): {f}")
+        dst = ref / f"anh-tin-{i + 1}{src.suffix.lower()}"
+        shutil.copy2(src, dst)
+        out.append({"file": f"ref/{dst.name}"})
+    print(f"• Ảnh mẫu từ tin: {len(out)} — Claude xem để vẽ lại bằng code (ảnh gốc không vào video)", flush=True)
+    return out
+
+
+def drop_ref_photo_beats(sc: dict) -> int:
+    """Chốt chặn: bỏ mọi đồ họa trỏ tới ảnh mẫu từ tin (anh-tin-…) — ảnh báo không bao giờ hiện trong video."""
+    n = 0
+    for ln in sc.get("lines") or []:
+        bt = ln.get("beat")
+        if bt and "anh-tin-" in json.dumps(bt, ensure_ascii=False):
+            ln.pop("beat", None)
+            n += 1
+    if n:
+        print(f"! Bỏ {n} đồ họa dùng ảnh mẫu từ tin (ảnh báo chỉ để vẽ lại, không hiện trong video)", flush=True)
+    return n
+
+
 def _save(p: Path, d) -> None:
     p.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
 
@@ -335,6 +378,8 @@ def use_photo(cfg, pdir: Path, pub: Path, sc: dict, ln: dict, auto: bool) -> dic
         return None
     c = cands[pick]
     if c.get("user"):  # ảnh người dùng đính kèm (file trong project/<tên chính>/media)
+        if skip_photo(cfg, _load(pdir / "project.json", {}) or {}, pdir.name, c["file"]):
+            return None
         src = cfg.path("projects") / c["file"]
         if not src.exists():
             return None
@@ -360,7 +405,7 @@ def use_photo(cfg, pdir: Path, pub: Path, sc: dict, ln: dict, auto: bool) -> dic
 IMG_EXT = {".jpg", ".jpeg", ".png", ".webp"}
 
 
-def save_user_photos(cfg, pdir: Path, name: str, files: list[str], credit: str = "") -> list[dict]:
+def save_user_photos(cfg, pdir: Path, name: str, files: list[str], credit: str = "", rights: str = "") -> list[dict]:
     """Chép ảnh đính kèm vào project/<tên>/media/user-<i>.<ext>; trả [{file (tương đối thư mục project), credit}]."""
     (pdir / "media").mkdir(parents=True, exist_ok=True)
     for old in (pdir / "media").glob("user-*"):
@@ -373,6 +418,10 @@ def save_user_photos(cfg, pdir: Path, name: str, files: list[str], credit: str =
         dst = pdir / "media" / f"user-{i + 1}{src.suffix.lower()}"
         shutil.copy2(src, dst)
         entry = {"file": f"{name}/media/{dst.name}", "credit": (credit or "").strip()[:60] or None}
+        from .safety import RIGHTS as _RIGHTS
+
+        if rights in _RIGHTS:  # căn cứ quyền người dùng khai báo khi tải ảnh lên (hồ sơ .rights.json nếu có sẽ ghi đè)
+            entry["rights"] = {"basis": rights, "basisLabel": _RIGHTS[rights][0], "confirmedAt": time.strftime("%Y-%m-%dT%H:%M:%S")}
         # ảnh chọn từ tab Nguồn Tin: kèm hồ sơ quyền dùng (<ảnh>.rights.json) → nguồn riêng từng ảnh + giữ hồ sơ trong dự án
         rights = src.with_name(src.name + ".rights.json")
         if rights.is_file():
@@ -436,12 +485,27 @@ def voice_for(cfg, proj: dict, name: str, lang: str) -> str | None:
     return v if valid(lang, v, cfg) else None
 
 
+def _main_proj(cfg, proj: dict, name: str) -> dict:
+    m = (proj.get("pair") or {}).get("main")
+    return proj if m in (None, name) else (_load(project_dir(cfg, m) / "project.json", {}) or {})
+
+
+def skip_photo(cfg, proj: dict, name: str, file: str) -> bool:
+    """Người dùng bật "Không dùng ảnh chưa rõ quyền" và ảnh này chưa rõ quyền → không đưa vào video."""
+    from .safety import is_unknown
+
+    mp = _main_proj(cfg, proj, name)
+    if not mp.get("skip_unknown_photos"):
+        return False
+    return any(u.get("file") == file and is_unknown(u) for u in mp.get("user_photos") or [])
+
+
 def user_hook_photo(cfg, proj: dict, name: str, pub: Path) -> dict | None:
     """Ảnh 1 người dùng đính kèm (ở dự án này hoặc dự án chính của cặp ngôn ngữ) → public/photos; trả {image, credit}."""
     ups = proj.get("user_photos")
     if not ups and (proj.get("pair") or {}).get("main") not in (None, name):
         ups = (_load(project_dir(cfg, proj["pair"]["main"]) / "project.json", {}) or {}).get("user_photos")
-    if not ups:
+    if not ups or skip_photo(cfg, proj, name, ups[0]["file"]):
         return None
     src = cfg.path("projects") / ups[0]["file"]
     if not src.exists():
@@ -546,7 +610,8 @@ def ref_similarity(sc: dict, ref_text: str, limit: float = 0.6) -> list[str]:
 def research(cfg, name: str, links: list[str], brief: str, duration: int = 60, lang: str = "vi", tone: str = "trung-lap",
              style: str = "cutout", force: bool = False, fmt: str = "hoat-hinh", also: list[str] | None = None,
              video: str | None = None, article: str = "", ending: str = "", context: str = "",
-             images: list[str] | None = None, image_credit: str = "", voices: dict | None = None) -> Path:
+             images: list[str] | None = None, image_credit: str = "", voices: dict | None = None, image_rights: str = "",
+             ref_photos: list[str] | None = None) -> Path:
     t0 = time.time()
     T = cfg.raw["tintuc"]
     article, ending, context = (article or "").strip(), (ending or "").strip(), (context or "").strip()
@@ -566,9 +631,12 @@ def research(cfg, name: str, links: list[str], brief: str, duration: int = 60, l
         raise SystemExit(f"--format phải là một trong: {', '.join(FORMATS)}")
     sp = pdir / "script.json"
     today = dt.date.today().isoformat()
-    uphotos = save_user_photos(cfg, pdir, name, images, image_credit) if images else (proj.get("user_photos") or [])
+    uphotos = save_user_photos(cfg, pdir, name, images, image_credit, image_rights) if images else (proj.get("user_photos") or [])
     if images:
         proj["user_photos"] = uphotos
+    refs = save_ref_photos(pdir, ref_photos) if ref_photos else (proj.get("ref_photos") or [])
+    if ref_photos:
+        proj["ref_photos"] = refs
     from .voices import valid as voice_ok
 
     vs = {k: v.strip() for k, v in (voices or {}).items() if voice_ok(k, (v or "").strip(), cfg)}
@@ -612,10 +680,12 @@ def research(cfg, name: str, links: list[str], brief: str, duration: int = 60, l
             extra += CONTEXT_RULE.format(context=context[:600])
         if len(uphotos) > 1:
             extra += USER_PHOTO_RULE.format(files="\n".join(f"  - ảnh {i + 1}: {(cfg.path('projects') / u['file']).as_posix()}" for i, u in enumerate(uphotos) if i))
+        if refs:
+            extra += REF_PHOTO_RULE.format(files="\n".join(f"  - ảnh mẫu {i + 1}: {(pdir / r['file']).as_posix()}" for i, r in enumerate(refs)))
         if (T.get("cutscenes") or {}).get("enabled", True):
             from .cutscenes import rule as cutscene_rule
 
-            extra += cutscene_rule()
+            extra += cutscene_rule(cfg)
         vrule = (vrule + "\n" + extra).strip()
         prompt = RESEARCH_PROMPT.format(today=today, req=req, dur_text=dur_text, words_text=words_text, length_rule=length_rule, lang_name=LANG_NAME.get(lang, lang), tone=TONE.get(tone, tone),
                                         smin=T["min_sources"], smax=T["max_sources"], qmax=T["max_quote_words"],
@@ -628,6 +698,8 @@ def research(cfg, name: str, links: list[str], brief: str, duration: int = 60, l
                          tools=("Read", "Write", "Edit", "WebSearch", "WebFetch"))
         if sc is None:
             raise SystemExit("Bước tìm nguồn cần Claude Code (lệnh claude) và mạng — không thấy lệnh claude.")
+        if refs and drop_ref_photo_beats(sc):
+            _save(sp, sc)
         if duration:  # kiểm độ dài kịch bản so với thời lượng chọn
             got = sum(len(str(ln.get("text", "")).split()) for ln in sc.get("lines") or [])
             if got < words * 0.85:
@@ -655,6 +727,9 @@ def research(cfg, name: str, links: list[str], brief: str, duration: int = 60, l
         for ln in sc.get("lines") or []:
             if (ln.get("beat") or {}).get("tpl") == "photo" and not (ln["beat"].get("data") or {}).get("user"):
                 ln.pop("beat")
+    from .hoatcanh import register_from_script
+
+    register_from_script(cfg, sc, name)  # hoạt cảnh Claude tạo mới trong kịch bản → Thư Viện Hoạt Cảnh (chờ duyệt)
     n_src = strip_spoken_sources(sc)
     if n_src:
         print(f"• Bỏ đọc tên nguồn ở {n_src} câu (nguồn hiện chữ nhỏ trên hình)", flush=True)
@@ -887,10 +962,14 @@ def build(cfg, name: str, auto: bool = False, style: str | None = None, only_pro
     t = hook_secs + (0.6 if bantin else 0.25)
     clips, words = [], []
     # đoạn hoạt hình minh họa chen sau câu nổi bật: giọng DỪNG đúng độ dài đoạn (nhịp chậm lại)
-    from .cutscenes import CUTSCENES, pick as cs_pick
+    from .cutscenes import pick as cs_pick
+    from .hoatcanh import templates as cs_templates
+
+    CUTSCENES = cs_templates(cfg, name)  # 10 mẫu vẽ sẵn + hoạt cảnh đã giữ + hoạt cảnh tạo trong video này
 
     CS = T.get("cutscenes") or {}
-    cs_map = cs_pick(lines, int(CS.get("max", 2 if len(lines) <= 14 else 3))) if CS.get("enabled", True) else {}
+    cs_map = (cs_pick(lines, int(CS.get("max", 2 if len(lines) <= 14 else 3)), " ".join(str(sc.get(k) or "") for k in ("topic", "title", "hook")), CUTSCENES)
+              if CS.get("enabled", True) else {})
     cs_items = []
     if cs_map:
         print("• Đoạn hoạt hình minh họa: " + ", ".join(f"câu {i + 1} → {k}" for i, k in cs_map.items()), flush=True)
@@ -1022,7 +1101,7 @@ def build(cfg, name: str, auto: bool = False, style: str | None = None, only_pro
     if cs_items:
         from .cutscenes import mix_sfx as cs_sfx
 
-        cs_sfx(cfg, mix, cs_items, work, SR, float(CS.get("sfx_gain_db", -10)))
+        cs_sfx(cfg, mix, cs_items, work, SR, float(CS.get("sfx_gain_db", -10)), CUTSCENES)
     media.save_wav(work / "mix_raw.wav", mix)
     media.loudnorm_2pass(work / "mix_raw.wav", pub / "mix.wav", A["target_lufs"], -1.5)
     # khẩu hình chỉ theo GIỌNG (không theo nhạc)
@@ -1072,7 +1151,7 @@ def build(cfg, name: str, auto: bool = False, style: str | None = None, only_pro
              "subSize": S["size"], "emphasis": [], "hook": hook, "safeZone": cfg.subtitle["safe_zone"], "cover": cover if hook_secs else None,
              "hookFrames": f_(hook_secs), "dateStamp": stamp, "sources": sources,
              "sourceLabel": "Nguồn" if lang == "vi" else "Source", "beats": beats, "brand": pick_brand(MG, name), "screen": screen, "seed": name,
-             "cutscenes": [{"start": f_(c_["t0"]), "end": f_(c_["t0"] + c_["secs"]), "tpl": c_["tpl"], "seed": c_["line"]} for c_ in cs_items],
+             "cutscenes": [{"start": f_(c_["t0"]), "end": f_(c_["t0"] + c_["secs"]), "tpl": c_["tpl"], "seed": c_["line"], "spec": CUTSCENES[c_["tpl"]].get("spec")} for c_ in cs_items],
              "cutLabel": "Minh họa" if lang == "vi" else "Illustration"}
     if bantin:
         props = bantin_props(cfg, props, sc, proj, clips, scenes, f_, nframes, lang, src_names, d)
@@ -1150,6 +1229,29 @@ def build(cfg, name: str, auto: bool = False, style: str | None = None, only_pro
         f"- Thumbnail: {', '.join(thumbs) or 'lỗi'} — tiêu đề “{thumb_title}”", "",
         "## Cờ cần xem", ""]
     rep += [f"- ⚠ {f}" for f in flags] or ["- (không có)"]
+    try:  # kiểm tra an toàn khi đăng (YouTube/Facebook/TikTok)
+        from .safety import assess, report_md
+
+        safe = assess(cfg, name, lang)
+        _save(out / "safety.json", safe)
+        rep += [""] + report_md(safe)
+        with open(out / "seo.txt", "a", encoding="utf-8") as fh:
+            fh.write("\nAN TOÀN KHI ĐĂNG: " + " · ".join(f"{v['label']} {v['level_vi']}" for v in safe["platforms"].values())
+                     + "".join(f"\n- {it['title']}: {it['fix'] or it['detail']}" for it in safe["items"] if it["level"] != "ok") + "\n")
+        print(f"• An toàn khi đăng: {safe['level_vi']} (" + ", ".join(f"{v['label']} {v['level_vi']}" for v in safe["platforms"].values()) + ")", flush=True)
+    except Exception as e:  # noqa: BLE001
+        flags.append(f"Không chấm được an toàn khi đăng: {e}")
+    from .claude_acct import video_usage
+
+    vu = video_usage(cfg, name)  # mức dùng Claude của tin này (research + bản ngôn ngữ khác + viết lại câu kết)
+    if vu:
+        _save(out / "usage.json", vu)
+        rep += ["", "## Mức dùng Claude", "",
+                f"- Cả tin: {vu['calls']} lần gọi · ~{vu['tokens']:,} token · khoảng {vu['pct5h']}% khung 5 giờ ({vu['pct7d']}% khung 7 ngày) cho {vu['videos']} video",
+                f"- Mỗi video ≈ {vu['pct5hPerVideo']}% khung 5 giờ → 100% khung 5 giờ làm được khoảng {vu['videosPer5h'] or '—'} video như vậy",
+                "- Theo bước: " + ", ".join(f"{k} {v}%" for k, v in vu["bySteps"].items()),
+                f"- _{vu['note']}_"]
+        print(f"• Mức dùng Claude: ~{vu['pct5hPerVideo']}% khung 5 giờ/video → ~{vu['videosPer5h'] or '?'} video / 100% khung 5 giờ", flush=True)
     rep += ["", "## Tự kiểm", "",
             f"- Âm lượng: {loud.get('lufs')} LUFS, true peak {loud.get('true_peak')} dBTP (mục tiêu {A['target_lufs']}) · nhạc thấp hơn giọng {under if under is not None else '—'} dB",
             f"- Dấu ngày: {stamp} · thẻ nguồn cuối video: {', '.join(src_names)}",
@@ -1158,6 +1260,8 @@ def build(cfg, name: str, auto: bool = False, style: str | None = None, only_pro
     rep += [f"| {c['line'].get('part')} | {c['line']['text']} | {', '.join(f'{x} ({cert.get(x)})' for x in c['line'].get('claims') or [])} |" for c in clips]
     (out / "report.md").write_text("\n".join(rep), encoding="utf-8")
     proj["done"] = time.time()
+    if auto and proj.get("status") != "script_approved":  # chạy tự động xong: đã xuất nhưng kịch bản chưa được duyệt tay
+        proj["status"] = "auto_done"
     _save(pdir / "project.json", proj)
     print(f"✓ Xong: {final}\n  Báo cáo: {out / 'report.md'}" + (f"  ({len(flags)} cờ)" if flags else ""))
     return final

@@ -22,7 +22,7 @@ export const api = {
   hinh: () => req('GET', '/api/hinh'),
   nguontin: (fresh = false) => req('GET', `/api/nguontin${fresh ? '?fresh=true' : ''}`),
   nguontinDich: (id: string) => req('POST', `/api/nguontin/dich?id=${encodeURIComponent(id)}`),
-  nguontinChonAnh: (body: Json) => req<{ path: string; name: string }>('POST', '/api/nguontin/chon-anh', body),
+  nguontinAnhMau: (body: Json) => req<{ path: string; name: string }>('POST', '/api/nguontin/anh-mau', body),
   nguontinAnh: (id: string) => req('GET', `/api/nguontin/anh?id=${encodeURIComponent(id)}`),
   hinhSync: () => req('POST', '/api/hinh/sync'),
   hinhSet: (id: string, body: Json) => req('POST', `/api/hinh/${encodeURIComponent(id)}`, body),
@@ -39,6 +39,14 @@ export const api = {
   claudeLogout: () => req('POST', '/api/claude/logout'),
   claudeLogin: () => req('POST', '/api/claude/login'),
   retryJob: (id: string) => req('POST', `/api/jobs/${id}/retry`),
+  safety: (name: string, lang?: string) => req('GET', `/api/safety?name=${encodeURIComponent(name)}${lang ? `&lang=${lang}` : ''}`),
+  usageVideo: (name: string) => req('GET', `/api/usage-video?name=${encodeURIComponent(name)}`),
+  hoatcanh: () => req('GET', '/api/hoatcanh'),
+  hoatcanhCreate: (desc: string) => req('POST', '/api/hoatcanh/tao', { desc }),
+  hoatcanhSet: (id: string, status: string) => req('POST', `/api/hoatcanh/${encodeURIComponent(id)}`, { status }),
+  amthanh: () => req('GET', '/api/amthanh'),
+  amthanhFav: (id: string, on: boolean) => req('POST', '/api/amthanh/fav', { id, on }),
+  safetySkipUnknown: (name: string, on: boolean) => req('POST', '/api/safety/skip-unknown', { name, on }),
   pick: (kind: 'file' | 'folder' | 'audio', current?: string) => req<{ path: string }>('POST', '/api/pick', { kind, current }),
 };
 

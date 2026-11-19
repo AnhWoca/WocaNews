@@ -1,3 +1,5 @@
+import { SafetyCard } from '../components/SafetyCard';
+import { UsageLine } from '../components/UsageLine';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Player } from '@remotion/player';
 import type { Shared } from '../App';
@@ -34,17 +36,31 @@ export const RealProject: React.FC<{ s: Shared }> = ({ s }) => {
   const [d, setD] = useState<Json>(null);
   const [step, setStep] = useState<Step>(() => (localStorage.getItem('aw.rstep') as Step) || 'prep');
   const ref = useRef<HTMLDivElement>(null);
+  // tin vừa tạo: project.json chỉ có khi bước tìm nguồn ghi xong → "chưa có dự án" là trạng thái bình thường,
+  // hiện trong trang (không báo lỗi); danh sách việc có thể chưa tải kịp nên không dựa vào s.activeJob
+  const [missing, setMissing] = useState(false);
   const reload = useCallback(async () => {
     try {
       setD(await api.real(name));
+      setMissing(false);
     } catch (e) {
-      if (!s.activeJob) notify((e as Error).message, true);
+      const msg = (e as Error).message;
+      if (/^Không có dự án/.test(msg)) setMissing(true);
+      else if (!s.activeJob) notify(msg, true);
       setD(null);
     }
   }, [name, notify]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     reload();
   }, [reload, s.reloadToken]);
+  // chưa có dự án mà sau vài giây vẫn không có việc nào → dự án không tồn tại (không phải tin đang tạo)
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    setGone(false);
+    if (!missing || s.jobs.length) return;
+    const t = window.setTimeout(() => setGone(true), 6000);
+    return () => window.clearTimeout(t);
+  }, [missing, s.jobs.length, name]);
   useEffect(() => localStorage.setItem('aw.rstep', step), [step]);
   const go = (k: string) => {
     setStep(k as Step);
@@ -57,7 +73,13 @@ export const RealProject: React.FC<{ s: Shared }> = ({ s }) => {
       <div className="scroll">
         <div className="page">
           <h1 style={{ margin: 0 }}>{name}</h1>
-          {s.activeJob ? <ProgressCard job={s.activeJob} /> : <div className="empty-state">Đang tải…</div>}
+          {s.activeJob ? (
+            <ProgressCard job={s.activeJob} />
+          ) : missing && s.jobs.length ? (
+            <div className="empty-state no-cap">Chưa có kịch bản cho tin này — xem nhật ký bên phải, sửa nguồn rồi tạo lại.</div>
+          ) : (
+            <div className="empty-state no-cap">{gone ? 'Không thấy dự án này — có thể đã bị xóa.' : missing ? 'Đang chuẩn bị…' : 'Đang tải…'}</div>
+          )}
         </div>
       </div>
     );
@@ -65,9 +87,10 @@ export const RealProject: React.FC<{ s: Shared }> = ({ s }) => {
   const typ: string = d.type;
   const proj = d.project;
   const approved = /_approved$/.test(proj.status ?? '');
+  const autoDone = proj.status === 'auto_done'; // chạy tự động đã xuất xong (kịch bản chưa duyệt tay)
   const basis = Math.max(d.mtimes['cuts.json'] ?? 0, d.mtimes['script.json'] ?? 0) - 1;
   const st: Record<Step, StepItem> = {
-    prep: { key: 'prep', label: PREP_LABEL[typ], state: approved ? 'done' : 'todo', note: approved ? 'Đã duyệt' : 'Chờ bạn duyệt' },
+    prep: { key: 'prep', label: PREP_LABEL[typ], state: approved || autoDone ? 'done' : 'todo', note: approved ? 'Đã duyệt' : autoDone ? 'Tự động — chưa duyệt tay' : 'Chờ bạn duyệt' },
     preview: !d.preview
       ? { key: 'preview', label: 'Xem trước', state: 'todo', note: 'Chưa dựng bản xem trước' }
       : d.preview.mtime < basis
@@ -119,7 +142,7 @@ export const RealProject: React.FC<{ s: Shared }> = ({ s }) => {
             ))}
         {typ === 'tin-tuc' ? <span className="chip">{proj.duration ? `${proj.duration}s` : 'Tự động'}</span> : proj.duration ? <span className="chip">{`gốc ${fmtDur(proj.duration)}`}</span> : null}
         {proj.visual && <span className="chip">hình: {proj.visual}</span>}
-        <span className={'chip ' + (approved ? 'approved' : 'draft')}>{approved ? 'Đã duyệt' : 'Chờ duyệt'}</span>
+        <span className={'chip ' + (approved || autoDone ? 'approved' : 'draft')} title={autoDone ? 'Đã chạy tự động tới khi ra video; kịch bản chưa được duyệt tay' : undefined}>{approved ? 'Đã duyệt' : autoDone ? 'Đã xuất tự động' : 'Chờ duyệt'}</span>
       </ProjectHeader>
       <Stepper steps={ORDER.map((k) => st[k])} current={step} onGo={go} />
       {step === 'edit' ? (
@@ -353,6 +376,8 @@ const RenderStep: React.FC<{ s: Shared; d: Json; approved: boolean }> = ({ s, d,
           <Icon name="film" size={16} /> Xuất video
         </button>
       </div>
+      {d.type === 'tin-tuc' && <UsageLine name={d.name} reloadKey={d.mtimes?.project} />}
+      {d.type === 'tin-tuc' && <SafetyCard name={d.name} lang={d.lang} reloadKey={d.mtimes?.project} notify={s.notify} />}
       <div className="export-split">
         <div className="videos">
           {files

@@ -64,9 +64,11 @@ def run_claude(cfg, prompt: str, tools: tuple[str, ...], timeout: int = 900, ext
         return 127, "Không thấy Claude Code (lệnh claude)."
     cmd = [exe, "-p", prompt, "--permission-mode", "acceptEdits", *(["--allowedTools", *tools] if tools else []),
            "--output-format", "stream-json", "--verbose", *(extra or [])]
+    before = load_usage(cfg) or {}
+    t0 = time.time()
     p = subprocess.run(cmd, cwd=cwd or ROOT, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
                        env={**os.environ})
-    result, limited = "", False
+    result, limited, final, events = "", False, {}, []
     for line in (p.stdout or "").splitlines():
         try:
             ev = json.loads(line)
@@ -74,15 +76,87 @@ def run_claude(cfg, prompt: str, tools: tuple[str, ...], timeout: int = 900, ext
             continue
         if ev.get("type") == "rate_limit_event":
             info = ev.get("rate_limit_info") or {}
+            events.append(info)
             save_usage(cfg, info)
             limited = limited or info.get("status") == "rejected"
         elif ev.get("type") == "result":
+            final = ev
             result = str(ev.get("result") or "")
             if ev.get("is_error") and any(k in result.lower() for k in ("limit", "usage", "quota")):
                 limited = True
+    try:
+        _ledger(cfg, before, load_usage(cfg) or {}, final, time.time() - t0, events)
+    except Exception:  # noqa: BLE001  (sổ mức dùng không được làm hỏng việc chính)
+        pass
     if limited:
         return 75, f"{LIMIT_MSG} — tài khoản hiện tại đã dùng hết lượt. Mở “Tài khoản Claude” trên giao diện để đăng nhập tài khoản khác rồi bấm “Chạy lại”."
     return p.returncode, result or (p.stderr or "")[-600:]
+
+
+def _ledger(cfg, before: dict, after: dict, final: dict, secs: float, events: list | None = None) -> None:
+    """Sổ mức dùng theo DỰ ÁN (biến môi trường WOCA_PROJECT do dòng lệnh đặt): mỗi lần gọi Claude một dòng
+    project/<tên>/claude_usage.jsonl — bước, token, chi phí quy đổi, % khung 5 giờ trước/sau (làm tròn 1% từ Claude Code)."""
+    name = os.environ.get("WOCA_PROJECT", "")
+    if not name:
+        return
+    pdir = cfg.path("projects") / name
+    if not pdir.is_dir():
+        return
+    b5, a5 = before.get("fiveHour") or {}, after.get("fiveHour") or {}
+    ev5 = [((e.get("fiveHour") or {}) if "fiveHour" in e else (e if e.get("rateLimitType") in (None, "five_hour") else {})) for e in (events or [])]
+    ev5 = [e for e in ev5 if isinstance(e.get("utilization"), (int, float))]
+    fresh = len(ev5) >= 2  # nhiều lượt trong lần chạy → mốc "trước" = lượt đầu (không lẫn mức dùng việc khác giữa hai lần chạy)
+    if fresh:
+        b5, a5 = ev5[0], ev5[-1]
+    u = final.get("usage") or {}
+    same = b5.get("resetsAt") and b5.get("resetsAt") == a5.get("resetsAt")
+    d5 = (a5.get("utilization", 0) - b5.get("utilization", 0)) if same else a5.get("utilization")  # khung đã đặt lại → tính từ 0
+    b7, a7 = before.get("sevenDay") or {}, after.get("sevenDay") or {}
+    same7 = b7.get("resetsAt") and b7.get("resetsAt") == a7.get("resetsAt")
+    d7 = (a7.get("utilization", 0) - b7.get("utilization", 0)) if same7 else a7.get("utilization")
+    rec = {"ts": time.time(), "step": os.environ.get("WOCA_STEP", ""), "secs": round(secs, 1), "turns": final.get("num_turns"),
+           "in": u.get("input_tokens", 0), "out": u.get("output_tokens", 0), "cacheRead": u.get("cache_read_input_tokens", 0),
+           "cacheWrite": u.get("cache_creation_input_tokens", 0), "costUsd": final.get("total_cost_usd"),
+           "util5hBefore": b5.get("utilization"), "util5hAfter": a5.get("utilization"), "events": len(events or []), "fresh": fresh,
+           "d5h": round(max(0.0, d5), 4) if isinstance(d5, (int, float)) else None,
+           "d7d": round(max(0.0, d7), 4) if isinstance(d7, (int, float)) else None}
+    with open(pdir / "claude_usage.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+
+
+def video_usage(cfg, name: str) -> dict | None:
+    """Tổng mức dùng Claude của MỘT tin (dự án chính + các bản ngôn ngữ cùng tin) và ước tính số video / 100% khung 5 giờ."""
+    pdir = cfg.path("projects") / name
+    try:
+        proj = json.loads((pdir / "project.json").read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return None
+    main = (proj.get("pair") or {}).get("main") or name
+    names = list(dict.fromkeys([main, *(((proj.get("pair") or {}).get("langs") or {}).values()), name]))
+    recs = []
+    for n in names:
+        f = cfg.path("projects") / n / "claude_usage.jsonl"
+        if f.exists():
+            for line in f.read_text(encoding="utf-8").splitlines():
+                try:
+                    recs.append(json.loads(line))
+                except ValueError:
+                    pass
+    if not recs:
+        return None
+    videos = max(1, len({n for n in names if (cfg.path("output") / n).exists()}) or 1)
+    tok = sum(r.get("in", 0) + r.get("out", 0) + r.get("cacheRead", 0) + r.get("cacheWrite", 0) for r in recs)
+    d5 = sum(r.get("d5h") or 0 for r in recs)
+    d7 = sum(r.get("d7d") or 0 for r in recs)
+    cost = sum(r.get("costUsd") or 0 for r in recs)
+    steps: dict[str, float] = {}
+    for r in recs:
+        steps[r.get("step") or "khác"] = steps.get(r.get("step") or "khác", 0) + (r.get("d5h") or 0)
+    per = d5 / videos if videos else d5
+    return {"calls": len(recs), "videos": videos, "tokens": tok, "costUsd": round(cost, 3), "pct5h": round(d5 * 100, 1), "pct7d": round(d7 * 100, 1),
+            "pct5hPerVideo": round(per * 100, 1), "videosPer5h": (int(1 / per) if per > 0 else None),
+            "bySteps": {k: round(v * 100, 1) for k, v in steps.items()},
+            "note": "Ước tính: % khung 5 giờ do Claude Code báo (làm tròn 1%), cộng theo từng lần gọi; nếu cùng lúc bạn dùng Claude việc khác thì số này cao hơn thực tế."}
 
 
 def run(prompt: str, tools: tuple[str, ...] = ("Read", "Write", "Edit"), timeout: int = 900):

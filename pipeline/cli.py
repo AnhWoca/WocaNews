@@ -29,6 +29,8 @@ def main(argv: list[str] | None = None) -> None:
     q.add_argument("--context", default="", help="mô tả ngữ cảnh video để Claude đề xuất câu kết (dùng khi không có --ending)")
     q.add_argument("--image", action="append", default=[], help="ảnh đính kèm (lặp được): ảnh 1 = hook/thumbnail, các ảnh sau = ảnh phụ trong tin")
     q.add_argument("--image-credit", default="", help="dòng nguồn cho ảnh đính kèm, vd 'Cục CSGT'")
+    q.add_argument("--image-rights", default="", help="căn cứ quyền dùng ảnh đính kèm: cua-toi | giay-phep-mo | duoc-phep | da-mua | chinh-phu-my | phat-tay | chua-ro")
+    q.add_argument("--ref-photo", action="append", default=[], help="ảnh trong tin (tab Nguồn Tin) làm MẪU: Claude xem rồi vẽ lại cảnh bằng code — ảnh gốc không vào video")
     q.add_argument("--tone", default="trung-lap", choices=["trung-lap", "hai-nhe", "sieu-hai"])
     q.add_argument("--voice", action="append", default=[], metavar="LANG=GIỌNG",
                    help="giọng đọc theo ngôn ngữ, vd --voice vi=\"Mai Anh\" --voice en=af_heart (mặc định: giọng nam chính trong config)")
@@ -56,6 +58,10 @@ def main(argv: list[str] | None = None) -> None:
     q.add_argument("--props-only", action="store_true")
     q.add_argument("--format", choices=["hoat-hinh", "ban-tin"], help="đổi phong cách tin khi dựng (mặc định theo dự án)")
 
+    p = sub.add_parser("hoatcanh", help="Thư Viện Hoạt Cảnh: tạo hoạt cảnh minh họa từ mô tả (Claude) / xem danh sách")
+    p.add_argument("action", choices=["tao", "list"])
+    p.add_argument("desc", nargs="?", default="")
+
     p = sub.add_parser("hinh", help="Thư Viện Hình: xem danh sách hình")
     p.add_argument("action", choices=["list"], nargs="?", default="list")
 
@@ -73,15 +79,20 @@ def main(argv: list[str] | None = None) -> None:
 
     cfg = load_config()
     if a.cmd == "tintuc":
+        import os
+
         from . import tintuc as tt
+
+        if getattr(a, "name", None):
+            os.environ["WOCA_PROJECT"] = a.name  # sổ mức dùng Claude theo dự án (project/<tên>/claude_usage.jsonl)
 
         if a.ncmd == "research":
             from pathlib import Path
 
             art = Path(a.article_file).read_text(encoding="utf-8") if a.article_file else a.article
             tt.research(cfg, a.name, a.link, a.brief, a.duration, a.lang, a.tone, a.style, a.force, a.format, a.also, a.video,
-                        article=art, ending=a.ending, context=a.context, images=a.image, image_credit=a.image_credit,
-                        voices=dict(v.split("=", 1) for v in a.voice if "=" in v))
+                        article=art, ending=a.ending, context=a.context, images=a.image, image_credit=a.image_credit, image_rights=a.image_rights,
+                        ref_photos=a.ref_photo, voices=dict(v.split("=", 1) for v in a.voice if "=" in v))
         elif a.ncmd == "approve":
             tt.approve(cfg, a.name)
         elif a.ncmd == "ending":
@@ -90,6 +101,14 @@ def main(argv: list[str] | None = None) -> None:
             tt.localize_existing(cfg, a.name, a.lang, a.force)
         else:
             tt.build(cfg, a.name, auto=a.auto, style=a.style, only_props=a.props_only, fmt=a.format)
+    elif a.cmd == "hoatcanh":
+        from . import hoatcanh
+
+        if a.action == "tao":
+            hoatcanh.create(cfg, a.desc)
+        else:
+            for it in hoatcanh.items(cfg):
+                print(f"{it['status']:8} {it['id']:28} {it.get('vi', '')}")
     elif a.cmd == "hinh":
         from . import hinh
 

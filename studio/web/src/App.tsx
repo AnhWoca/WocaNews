@@ -1,3 +1,5 @@
+import { HoatCanhLibrary } from './components/HoatCanhLibrary';
+import { AmThanhLibrary } from './components/AmThanhLibrary';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api, Json } from './api';
 import { JobPanel } from './components/JobPanel';
@@ -44,7 +46,7 @@ export type Shared = {
   deleteProject: () => void;
 };
 
-export type View = { kind: 'library' } | { kind: 'hinh' } | { kind: 'nguontin' } | { kind: 'project'; name: string; type: string };
+export type View = { kind: 'library' } | { kind: 'hinh' } | { kind: 'nguontin' } | { kind: 'hoatcanh' } | { kind: 'amthanh' } | { kind: 'project'; name: string; type: string };
 
 const loadView = (): View => {
   try {
@@ -210,6 +212,14 @@ export const App: React.FC = () => {
           setNavOpen(false);
           setView({ kind: 'hinh' });
         }}
+        onHoatCanh={() => {
+          setNavOpen(false);
+          setView({ kind: 'hoatcanh' });
+        }}
+        onAmThanh={() => {
+          setNavOpen(false);
+          setView({ kind: 'amthanh' });
+        }}
         onNguonTin={() => {
           setNavOpen(false);
           setView({ kind: 'nguontin' });
@@ -260,6 +270,10 @@ export const App: React.FC = () => {
               setShowNew(true);
             }}
           />
+        ) : view.kind === 'hoatcanh' ? (
+          <HoatCanhLibrary notify={notify} />
+        ) : view.kind === 'amthanh' ? (
+          <AmThanhLibrary notify={notify} />
         ) : view.kind === 'hinh' ? (
           <HinhLibrary notify={notify} />
         ) : view.kind === 'library' ? (

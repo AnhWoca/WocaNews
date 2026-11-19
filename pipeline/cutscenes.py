@@ -58,33 +58,55 @@ CUTSCENE_RULE = """
 ĐOẠN HOẠT HÌNH MINH HỌA (video hoạt hình hài nhẹ): ở 1–3 câu NỔI BẬT nhất (hành động/biến cố chính của tin) ghi thêm "cutscene": "<mẫu>"
 — sau câu đó giọng đọc tạm dừng ~3 giây để chiếu đoạn hoạt hình vẽ bằng code. Mẫu (chỉ dùng khi ĐÚNG nội dung câu):
 {items}
-KHÔNG dùng cho câu/tin có người chết hoặc bị thương nặng là thường dân, trẻ em, nạn nhân thiên tai — khi đó bỏ trống. Không đặt ở câu hook và câu cuối."""
+Chỉ dùng khi hành động đó là DIỄN BIẾN CHÍNH của tin (vd tin ngoại giao chỉ nhắc qua "chiến sự" → KHÔNG dùng đấu súng).
+KHÔNG dùng cho câu/tin có người chết hoặc bị thương nặng là thường dân, trẻ em, nạn nhân thiên tai. Không đặt ở câu hook và câu cuối.
+Không có câu nào phù hợp → ghi "cutscene": null ở câu hook (để hệ thống biết đã cân nhắc)."""
 
 
-def rule() -> str:
-    return CUTSCENE_RULE.format(items="\n".join(f"  · {k}: {v['vi']}" for k, v in CUTSCENES.items()))
+def rule(cfg=None) -> str:
+    """Luật cho Claude khi viết kịch bản: mẫu vẽ sẵn + hoạt cảnh đã giữ trong Thư Viện Hoạt Cảnh + cách tạo MỚI (tối đa 1)."""
+    items = "\n".join(f"  · {k}: {v['vi']}" for k, v in CUTSCENES.items())
+    extra = ""
+    if cfg is not None:
+        from . import hoatcanh
+
+        kept = hoatcanh.kept_rule_lines(cfg)
+        items += ("\n" + kept) if kept else ""
+        extra = ("\nKhông mẫu nào hợp mà câu rất nổi bật → được tạo MỚI tối đa 1 hoạt cảnh: mục gốc \"new_cutscenes\": "
+                 "{\"<tên_tiếng_anh_ngắn>\": CÔNG THỨC} rồi ghi \"cutscene\": \"<tên đó>\" ở câu đó (được lưu vào Thư Viện Hoạt Cảnh).\n"
+                 + hoatcanh.rule(cfg, compact=True))
+    return CUTSCENE_RULE.format(items=items) + extra
 
 
 _SAD = re.compile(r"(tử vong|thiệt mạng|người chết|thi thể|tử nạn|thương vong|died|killed|dead|death)", re.I)
 
 
-def pick(lines: list[dict], max_n: int = 2) -> dict[int, str]:
+def _hits(text: str, kws) -> int:
+    low = f" {(text or '').lower()} "
+    return sum(len(re.findall(r"(?<![a-zà-ỹ])" + re.escape(w) + r"(?![a-zà-ỹ])", low)) for w in kws)
+
+
+def pick(lines: list[dict], max_n: int = 2, topic: str = "", tpls: dict | None = None) -> dict[int, str]:
     """{chỉ số câu: mẫu}. Claude ghi line.cutscene → dùng; không có câu nào ghi → tự chọn theo từ khóa (≤ max_n, cách nhau ≥ 3 câu).
     Bỏ câu hook/câu cuối và câu nói về người chết."""
     n = len(lines)
     ok = lambda i: 0 < i < n - 1 and lines[i].get("part") not in ("hook",) and not _SAD.search(lines[i].get("text", ""))  # noqa: E731
-    chosen = {i: ln["cutscene"] for i, ln in enumerate(lines) if ln.get("cutscene") in CUTSCENES and ok(i)}
+    T = tpls or CUTSCENES
+    chosen = {i: ln["cutscene"] for i, ln in enumerate(lines) if ln.get("cutscene") in T and ok(i)}
     if any("cutscene" in ln for ln in lines):  # Claude đã quyết (kể cả quyết không dùng)
         return dict(list(chosen.items())[:3])
     if any(_SAD.search(ln.get("text", "")) for ln in lines[:4]):
         return {}  # tin có người chết ngay từ đầu → không chèn hoạt hình hài
+    # tự chọn chỉ khi mẫu đó là CHỦ ĐỀ của tin: từ khóa có ở chủ đề/tiêu đề/câu hook, hoặc lặp ≥ 4 lần cả bài
+    whole = " ".join(ln.get("text", "") for ln in lines)
+    head = (topic or "") + " " + " ".join(ln.get("text", "") for ln in lines if ln.get("part") == "hook")
+    themed = {k for k, v in T.items() if v.get("kw") and (_hits(head, v["kw"]) >= 1 or _hits(whole, v["kw"]) >= 4)}
     scored = []
     for i, ln in enumerate(lines):
         if not ok(i):
             continue
-        low = f" {ln.get('text', '').lower()} "
-        for k, v in CUTSCENES.items():
-            hits = sum(1 for w in v["kw"] if re.search(r"(?<![a-zà-ỹ])" + re.escape(w) + r"(?![a-zà-ỹ])", low))
+        for k in themed:
+            hits = _hits(ln.get("text", ""), T[k]["kw"])
             if hits:
                 scored.append((hits, -i, i, k))
     out, used_t = {}, set()
@@ -98,7 +120,7 @@ def pick(lines: list[dict], max_n: int = 2) -> dict[int, str]:
     return dict(sorted(out.items()))
 
 
-def mix_sfx(cfg, mix: np.ndarray, items: list[dict], work: Path, sr: int, gain_db: float = -10.0) -> None:
+def mix_sfx(cfg, mix: np.ndarray, items: list[dict], work: Path, sr: int, gain_db: float = -10.0, tpls: dict | None = None) -> None:
     """Hiệu ứng âm thanh của từng đoạn hoạt hình (items: {tpl, t0 giây})."""
     from . import media
 
@@ -106,7 +128,7 @@ def mix_sfx(cfg, mix: np.ndarray, items: list[dict], work: Path, sr: int, gain_d
     base = cfg.path("sfx_dir")
     cache: dict[str, np.ndarray] = {}
     for it in items:
-        for dt, rel, gain in CUTSCENES[it["tpl"]]["sfx"]:
+        for dt, rel, gain in (tpls or CUTSCENES)[it["tpl"]]["sfx"]:
             src = base / rel
             if not src.is_file():
                 continue

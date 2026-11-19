@@ -482,6 +482,114 @@ async def api_upload(request: Request, filename: str):
     return {"path": str(dst), "name": dst.name, "size": n}
 
 
+HC_JOBS: dict[str, dict] = {}  # tạo hoạt cảnh từ mô tả (chạy nền, Claude)
+
+
+@app.get("/api/hoatcanh")
+def api_hoatcanh():
+    """Thư Viện Hoạt Cảnh: 10 mẫu vẽ sẵn + hoạt cảnh tạo từ mô tả / tạo trong video (+ việc tạo đang chạy)."""
+    from . import hoatcanh
+
+    from . import boicanh
+
+    its = hoatcanh.items(cfg)
+    used = set(re.findall(r'"(s_[a-z0-9_]+)"', json.dumps([i.get("spec") for i in its], ensure_ascii=False)))
+    scene_lib = {k: v["spec"] for k, v in boicanh.kept(cfg).items() if k in used}
+    return {"items": its, "jobs": list(HC_JOBS.values())[-5:], "sceneLib": scene_lib}
+
+
+@app.post("/api/hoatcanh/tao")
+def api_hoatcanh_tao(body: dict = Body(...)):
+    """Claude viết công thức hoạt cảnh từ mô tả (tốn lượt Claude) → chờ duyệt. Chạy nền; xem trạng thái ở /api/hoatcanh."""
+    import threading
+
+    desc = str(body.get("desc") or "").strip()[:600]
+    if len(desc) < 4:
+        raise HTTPException(400, "Mô tả hoạt cảnh quá ngắn.")
+    if not shutil.which("claude"):
+        raise HTTPException(400, "Cần Claude Code (lệnh claude) để tạo hoạt cảnh.")
+    if any(j["status"] == "running" for j in HC_JOBS.values()):
+        raise HTTPException(409, "Đang tạo một hoạt cảnh khác — đợi xong rồi thử lại.")
+    jid = uuid.uuid4().hex[:8]
+    HC_JOBS[jid] = {"id": jid, "desc": desc, "status": "running", "started": time.time(), "msg": ""}
+
+    def work():
+        p = subprocess.run(anhwoca("hoatcanh", "tao", desc), cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           env={**os.environ, "PYTHONIOENCODING": "utf-8", "WOCA_PROJECT": ""})
+        out = (p.stdout or "") + (p.stderr or "")
+        m = re.search(r"✓ Hoạt cảnh (c_[a-z0-9_]+)", out)
+        HC_JOBS[jid].update({"status": "done" if p.returncode == 0 and m else "error", "id_new": m.group(1) if m else None,
+                             "msg": out.strip().splitlines()[-1][:300] if out.strip() else "", "ended": time.time()})
+
+    threading.Thread(target=work, daemon=True).start()
+    return HC_JOBS[jid]
+
+
+@app.post("/api/hoatcanh/{iid}")
+def api_hoatcanh_set(iid: str, body: dict = Body(...)):
+    from . import hoatcanh
+
+    try:
+        return hoatcanh.set_status(cfg, iid, str(body.get("status") or "kept"))
+    except KeyError:
+        raise HTTPException(404, "Không có hoạt cảnh này (mẫu vẽ sẵn không sửa/xóa được)") from None
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+
+
+@app.get("/api/amthanh")
+def api_amthanh():
+    """Thư Viện Âm Thanh: hiệu ứng Kenney + nhạc FreePD (CC0) + danh sách ★ ưu tiên."""
+    from . import amthanh
+
+    return {"items": amthanh.scan(cfg)["items"], **amthanh.favs(cfg)}
+
+
+@app.post("/api/amthanh/fav")
+def api_amthanh_fav(body: dict = Body(...)):
+    from . import amthanh
+
+    iid = str(body.get("id") or "")
+    if not amthanh.path_of(cfg, iid):
+        raise HTTPException(404, "Không có âm thanh này")
+    return amthanh.set_fav(cfg, iid, bool(body.get("on")))
+
+
+@app.get("/api/usage-video")
+def api_usage_video(name: str):
+    """Mức dùng Claude của một tin (cả các bản ngôn ngữ) + ước tính số video / 100% khung 5 giờ."""
+    from .claude_acct import video_usage
+
+    return video_usage(cfg, _check_name(name)) or {}
+
+
+@app.get("/api/safety")
+def api_safety(name: str, lang: str | None = None):
+    """Kiểm tra an toàn khi đăng (YouTube/Facebook/TikTok) — tính từ dữ liệu dự án, không gọi mạng."""
+    from . import safety
+
+    try:
+        return safety.assess(cfg, _check_name(name), lang if lang in ("vi", "en") else None)
+    except FileNotFoundError as e:
+        raise HTTPException(404, str(e))
+
+
+@app.post("/api/safety/skip-unknown")
+def api_safety_skip(body: dict = Body(...)):
+    """Bật/tắt "Không dùng ảnh chưa rõ quyền" cho dự án (dự án chính của cặp ngôn ngữ). Có hiệu lực từ lần dựng/xuất sau."""
+    name = _check_name(str(body.get("name") or ""))
+    pj = project_dir(cfg, name) / "project.json"
+    if not pj.exists():
+        raise HTTPException(404, "Không có dự án")
+    proj = json.loads(pj.read_text(encoding="utf-8"))
+    main = (proj.get("pair") or {}).get("main") or name
+    mj = project_dir(cfg, main) / "project.json"
+    mp = json.loads(mj.read_text(encoding="utf-8"))
+    mp["skip_unknown_photos"] = bool(body.get("on"))
+    mj.write_text(json.dumps(mp, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {"ok": True, "skipUnknownPhotos": mp["skip_unknown_photos"]}
+
+
 @app.get("/api/jobs")
 def api_jobs(name: str | None = None):
     js = [j for j in JOBS.values() if not name or j["name"] == name]
@@ -604,30 +712,18 @@ def api_nguontin_dich(id: str):
         raise HTTPException(502, f"Chưa dịch được: {e}")
 
 
-RIGHTS_BASIS = {
-    "chinh-phu-my": "Ảnh cơ quan chính phủ Mỹ (phạm vi công cộng)",
-    "phat-tay": "Ảnh phát tay cho báo chí (handout)",
-    "da-mua": "Đã mua / được cấp phép",
-    "cua-toi": "Ảnh của tôi",
-}
-
-
-@app.post("/api/nguontin/chon-anh")
-def api_nguontin_chon_anh(body: dict = Body(...)):
-    """Ảnh báo NGƯỜI DÙNG đã xác nhận có quyền dùng → tải về input/uploads/ + hồ sơ <ảnh>.rights.json (căn cứ, nguồn,
-    địa chỉ gốc, thời điểm xác nhận). Chỉ nhận ảnh từ máy chủ ảnh / trang của 5 báo; ảnh không xác nhận thì không tải."""
+@app.post("/api/nguontin/anh-mau")
+def api_nguontin_anh_mau(body: dict = Body(...)):
+    """Ảnh trong tin người dùng chọn làm ẢNH MẪU ĐỂ VẼ LẠI: tải về input/uploads/tin-<hash>.<ext> để Claude xem lúc
+    research rồi vẽ lại cảnh bằng code (bối cảnh, hình dán, đoạn hoạt hình). Ảnh gốc KHÔNG bao giờ vào video
+    (tintuc.save_ref_photos → project/<tên>/ref/, không vào user_photos) → không cần căn cứ quyền / nguồn.
+    Chỉ nhận ảnh từ máy chủ ảnh / trang của 5 báo, ≤ 25 MB, JPG/PNG/WEBP."""
     import hashlib
     import urllib.request
 
     from . import nguontin
 
     url = str(body.get("url") or "").strip()
-    basis = str(body.get("basis") or "")
-    credit = str(body.get("credit") or "").strip()[:60]
-    if not body.get("confirmed") or basis not in RIGHTS_BASIS:
-        raise HTTPException(400, "Cần chọn căn cứ quyền dùng và xác nhận trước khi dùng ảnh báo.")
-    if not credit:
-        raise HTTPException(400, "Cần ghi nguồn ảnh (hiện trên video).")
     if not url.startswith("https://") or not nguontin._host_ok(url, nguontin._IMG_HOSTS + nguontin.ARTICLE_HOSTS):
         raise HTTPException(400, "Chỉ nhận ảnh từ 5 báo trong tab Nguồn Tin.")
     req = urllib.request.Request(url, headers={"User-Agent": nguontin.UA, "Accept": "image/jpeg,image/png,image/webp"})
@@ -645,10 +741,7 @@ def api_nguontin_chon_anh(body: dict = Body(...)):
     up.mkdir(parents=True, exist_ok=True)
     dst = up / f"tin-{hashlib.sha1(url.encode()).hexdigest()[:12]}{ext}"
     dst.write_bytes(data)
-    rec = {"url": url, "credit": credit, "basis": basis, "basisLabel": RIGHTS_BASIS[basis],
-           "story": str(body.get("story") or "")[:500], "confirmedAt": time.strftime("%Y-%m-%dT%H:%M:%S")}
-    dst.with_name(dst.name + ".rights.json").write_text(json.dumps(rec, ensure_ascii=False, indent=2), encoding="utf-8")
-    return {"path": str(dst), "name": dst.name}
+    return {"path": str(dst), "name": dst.name, "url": url}
 
 
 @app.get("/api/nguontin/anh")
@@ -1102,6 +1195,10 @@ def real_job(body: dict) -> dict:
                 v = (body.get(k) or "").strip()
                 if v:
                     args += [f"--{k}", v[:600]]
+            for im in body.get("refPhotos") or []:  # ảnh tin (tab Nguồn Tin) chỉ để Claude vẽ lại bằng code
+                if not Path(str(im)).is_file():
+                    raise HTTPException(400, f"Không thấy ảnh mẫu trên máy chủ: {Path(str(im)).name}")
+                args += ["--ref-photo", str(im)]
             for im in body.get("images") or []:
                 if not Path(str(im)).is_file():
                     raise HTTPException(400, f"Không thấy ảnh đính kèm trên máy chủ: {Path(str(im)).name}")
@@ -1111,6 +1208,8 @@ def real_job(body: dict) -> dict:
                     args += ["--voice", f"{lg}={str(v).strip()[:40]}"]
             if (body.get("imageCredit") or "").strip():
                 args += ["--image-credit", body["imageCredit"].strip()[:60]]
+            if str(body.get("imageRights") or "") in __import__("pipeline.safety", fromlist=["RIGHTS"]).RIGHTS:
+                args += ["--image-rights", str(body["imageRights"])]
             vid = (body.get("video") or "").strip()
             if vid:  # video tham khảo: file trên máy chủ (chọn bằng Duyệt… hoặc Tải lên…)
                 if not Path(vid).is_file():
@@ -1178,6 +1277,7 @@ def claude_cmd(name: str, stage: str, country: str, prompt: str) -> list[str]:
 
 # ------------------------------------------------------------------ files
 app.mount("/fonts", StaticFiles(directory=str(cfg.path("fonts_dir"))), name="fonts")
+app.mount("/am-thanh", StaticFiles(directory=str(cfg.path("sfx_dir").parent)), name="amthanh")  # Thư Viện Âm Thanh (CC0) — nghe thử
 app.mount("/proj", StaticFiles(directory=str(cfg.path("projects"))), name="proj")
 cfg.path("output").mkdir(exist_ok=True)
 app.mount("/out", StaticFiles(directory=str(cfg.path("output"))), name="out")

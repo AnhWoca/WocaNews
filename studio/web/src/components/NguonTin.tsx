@@ -29,16 +29,9 @@ const IMG_SRC: Array<[RegExp, string]> = [
 ];
 
 export type PickedImg = { path: string; url: string; name: string };
-export type MakeInit = { text: string; langs: string[]; images?: PickedImg[] };
-/** Căn cứ quyền dùng ảnh báo (khớp RIGHTS_BASIS trong pipeline/web.py) */
-const BASIS: Array<[string, string]> = [
-  ['chinh-phu-my', 'Ảnh cơ quan chính phủ Mỹ (phạm vi công cộng)'],
-  ['phat-tay', 'Ảnh phát tay cho báo chí (handout)'],
-  ['da-mua', 'Đã mua / được cấp phép'],
-  ['cua-toi', 'Ảnh của tôi'],
-];
+/** refPhotos: ảnh trong tin chọn làm MẪU — Claude xem rồi vẽ lại bằng code, ảnh gốc không vào video */
+export type MakeInit = { text: string; langs: string[]; refPhotos?: PickedImg[] };
 const MAX_PICK = 5;
-type Pick = { url: string; basis: string; credit: string; ok: boolean };
 
 const ago = (ts?: number) => {
   if (!ts) return '';
@@ -104,7 +97,7 @@ export const NguonTin: React.FC<{
     const direct = [c, ...c.related].filter((x: Json) => !x.via).map((x: Json) => x.link as string);
     const links = Array.from(new Set(direct)).slice(0, 3);
     const text = links.length ? links.join('\n') : c.title;
-    onMake({ text, langs: ['vi', 'en'], images });
+    onMake({ text, langs: ['vi', 'en'], refPhotos: images });
   };
 
   return (
@@ -240,28 +233,25 @@ const NewsDetail: React.FC<{ c: Json; showEn: boolean; onMake: (imgs: PickedImg[
   onMake,
   notify,
 }) => {
-  // ảnh chọn đưa vào video: CHỈ khi người dùng xác nhận có quyền dùng (căn cứ + nguồn + ô xác nhận)
-  const [picks, setPicks] = useState<Pick[]>([]);
+  // ảnh chọn làm MẪU VẼ LẠI: ảnh gốc không vào video → không cần căn cứ quyền / nguồn
+  const [picks, setPicks] = useState<string[]>([]);
   const [making, setMaking] = useState(false);
   const togglePick = (url: string) =>
     setPicks((p) => {
-      if (p.some((x) => x.url === url)) return p.filter((x) => x.url !== url);
+      if (p.includes(url)) return p.filter((x) => x !== url);
       if (p.length >= MAX_PICK) {
         notify(`Chọn tối đa ${MAX_PICK} ảnh`, true);
         return p;
       }
-      return [...p, { url, basis: '', credit: '', ok: false }];
+      return [...p, url];
     });
-  const setPick = (url: string, patch: Partial<Pick>) => setPicks((p) => p.map((x) => (x.url === url ? { ...x, ...patch } : x)));
-  const incomplete = picks.filter((x) => !x.basis || !x.credit.trim() || !x.ok).length;
   const make = async () => {
-    if (incomplete) return notify(`Còn ${incomplete} ảnh chưa đủ căn cứ, nguồn và xác nhận — điền đủ hoặc bỏ chọn`, true);
     setMaking(true);
     try {
       const out: PickedImg[] = [];
-      for (const p of picks) {
-        const r = await api.nguontinChonAnh({ url: p.url, basis: p.basis, credit: p.credit.trim(), confirmed: p.ok, story: item.link });
-        out.push({ path: r.path, name: r.name, url: p.url });
+      for (const url of picks) {
+        const r = await api.nguontinAnhMau({ url });
+        out.push({ path: r.path, name: r.name, url });
       }
       onMake(out);
     } catch (e) {
@@ -323,14 +313,14 @@ const NewsDetail: React.FC<{ c: Json; showEn: boolean; onMake: (imgs: PickedImg[
         <>
           <div className="nt-imgs">
             {good.map((im) => {
-              const pi = picks.findIndex((x) => x.url === im.url);
+              const pi = picks.indexOf(im.url);
               return (
                 <div key={im.url} className={'nt-img' + (pi >= 0 ? ' on' : '')}>
                   <a href={im.url} target="_blank" rel="noreferrer" title={im.alt || 'Mở ảnh'}>
                     <img src={im.url} alt={im.alt || ''} loading="lazy" referrerPolicy="no-referrer" onError={() => setBad((b) => ({ ...b, [im.url]: true }))} />
                   </a>
                   <span className="nt-img-src">{IMG_SRC.find(([rx]) => rx.test(im.url))?.[1] ?? ''}</span>
-                  <button className="nt-img-pick" title={pi >= 0 ? 'Bỏ chọn' : 'Chọn đưa vào video'} onClick={() => togglePick(im.url)}>
+                  <button className="nt-img-pick" title={pi >= 0 ? 'Bỏ chọn' : 'Chọn làm mẫu để vẽ lại'} onClick={() => togglePick(im.url)}>
                     {pi >= 0 ? pi + 1 : <Icon name="plus" size={13} stroke={2.6} />}
                   </button>
                 </div>
@@ -338,53 +328,24 @@ const NewsDetail: React.FC<{ c: Json; showEn: boolean; onMake: (imgs: PickedImg[
             })}
           </div>
           <small className="muted no-cap">
-            Ảnh báo thường có bản quyền (AP, Reuters, Getty, phóng viên của báo) — mặc định chỉ để tham khảo. Bấm <b>+</b> để chọn ảnh đưa vào
-            video CHỈ khi bạn có quyền dùng: ảnh cơ quan chính phủ Mỹ, ảnh phát tay cho báo chí, ảnh đã mua bản quyền hoặc ảnh của bạn
-            — xem dòng ghi nguồn dưới ảnh trong bài gốc.
+            Bấm <b>+</b> để chọn ảnh làm <b>mẫu vẽ lại</b>: Claude xem ảnh để hiểu cảnh, vật, địa điểm rồi vẽ lại bằng code (bối cảnh, hình
+            dán, đoạn hoạt hình) theo bố cục riêng — ảnh gốc của báo không xuất hiện trong video. Muốn dùng ảnh thật thì đính kèm ở hộp
+            Tạo video.
           </small>
           {picks.length > 0 && (
             <div className="nt-picks">
-              <div className="nt-sec">Ảnh đưa vào video ({picks.length}) · ảnh 1 = ảnh hook + thumbnail</div>
-              {picks.map((p, i) => (
-                <div key={p.url} className={'nt-pick' + (p.basis && p.credit.trim() && p.ok ? ' ok' : '')}>
-                  <img src={p.url} alt="" referrerPolicy="no-referrer" />
-                  <div className="nt-pick-f">
-                    <div className="row">
-                      <b>{i === 0 ? 'Ảnh hook' : `Ảnh phụ ${i}`}</b>
-                      {i > 0 && (
-                        <button className="link-btn" onClick={() => setPicks((x) => [x[i], ...x.filter((_, k) => k !== i)])}>
-                          ★ Đặt làm ảnh hook
-                        </button>
-                      )}
-                      <div className="grow" />
-                      <button className="icon-btn" title="Bỏ chọn" onClick={() => togglePick(p.url)}>
-                        <Icon name="close" size={14} />
-                      </button>
-                    </div>
-                    <div className="row">
-                      <select value={p.basis} onChange={(e) => setPick(p.url, { basis: e.target.value })}>
-                        <option value="">Căn cứ quyền dùng…</option>
-                        {BASIS.map(([k, l]) => (
-                          <option key={k} value={k}>
-                            {l}
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        className="grow"
-                        value={p.credit}
-                        maxLength={60}
-                        placeholder="Nguồn ảnh hiện trên video — vd: Nhà Trắng"
-                        onChange={(e) => setPick(p.url, { credit: e.target.value })}
-                      />
-                    </div>
-                    <label className="nt-pick-ok no-cap">
-                      <input type="checkbox" checked={p.ok} onChange={(e) => setPick(p.url, { ok: e.target.checked })} /> Tôi xác nhận có quyền dùng
-                      ảnh này trong video (đã xem dòng ghi nguồn trong bài gốc)
-                    </label>
+              <div className="nt-sec">Ảnh mẫu để vẽ lại ({picks.length})</div>
+              <div className="nt-ref-strip">
+                {picks.map((u) => (
+                  <div key={u} className="nt-ref">
+                    <img src={u} alt="" referrerPolicy="no-referrer" />
+                    <span className="nt-ref-tag no-cap">Vẽ lại</span>
+                    <button className="nt-ref-x" title="Bỏ chọn" onClick={() => togglePick(u)}>
+                      <Icon name="close" size={12} />
+                    </button>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           )}
         </>
@@ -408,7 +369,7 @@ const NewsDetail: React.FC<{ c: Json; showEn: boolean; onMake: (imgs: PickedImg[
 
       <div className="nt-act">
         <button className="btn primary" disabled={making} onClick={make}>
-          <Icon name="news" size={16} /> {making ? 'Đang lấy ảnh…' : picks.length ? `Làm video tin này (kèm ${picks.length} ảnh)` : 'Làm video tin này'}
+          <Icon name="news" size={16} /> {making ? 'Đang lấy ảnh mẫu…' : picks.length ? `Làm video tin này (vẽ lại ${picks.length} ảnh)` : 'Làm video tin này'}
         </button>
         <a className="btn" href={c.link} target="_blank" rel="noreferrer">
           <Icon name="ext" size={15} /> Đọc bài gốc

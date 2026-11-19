@@ -24,6 +24,32 @@ const SRC: Array<[Src, string, string]> = [
   ['images', 'Ảnh đính kèm', 'camera'],
   ['video', 'Video tham khảo', 'film'],
 ];
+/** Lựa chọn lần trước của hộp tạo (chỉ trình duyệt này; lỗi/không có → mặc định). */
+type Prefs = { style?: string; dur?: number; langs?: string[]; tone?: string; voices?: Record<string, string>; auto?: boolean };
+const PREF_KEY = 'woca.newvideo.prefs';
+const loadPrefs = (): Prefs => {
+  try {
+    return JSON.parse(localStorage.getItem(PREF_KEY) || '{}') as Prefs;
+  } catch {
+    return {};
+  }
+};
+const savePrefs = (p: Prefs) => {
+  try {
+    localStorage.setItem(PREF_KEY, JSON.stringify(p));
+  } catch {
+    /* bỏ qua (chế độ riêng tư…) */
+  }
+};
+/** Căn cứ quyền dùng ảnh tải lên (chung với pipeline/safety.py RIGHTS) */
+const RIGHTS: Array<[string, string]> = [
+  ['cua-toi', 'Ảnh của tôi (tự chụp / sở hữu)'],
+  ['giay-phep-mo', 'Giấy phép mở (CC0, CC BY, phạm vi công cộng)'],
+  ['duoc-phep', 'Được tác giả / chủ ảnh cho phép'],
+  ['da-mua', 'Đã mua / được cấp phép'],
+  ['phat-tay', 'Ảnh phát tay cho báo chí (handout)'],
+  ['chua-ro', 'Ảnh báo, mạng xã hội — chưa rõ quyền'],
+];
 /** Giọng điệu: thanh kéo 3 mức */
 const TONES: Array<[string, string]> = [
   ['trung-lap', 'Trung lập'],
@@ -50,24 +76,39 @@ export const NewVideo: React.FC<{
   onClose: () => void;
   onStarted: (name: string, type: string) => void;
   /** điền sẵn (tab Nguồn Tin): nội dung tin + ngôn ngữ */
-  initial?: { text: string; langs?: string[]; images?: Array<{ path: string; url: string; name: string }> };
+  /** refPhotos: ảnh trong tin (tab Nguồn Tin) chỉ làm mẫu để Claude vẽ lại bằng code */
+  initial?: { text: string; langs?: string[]; refPhotos?: Array<{ path: string; url: string; name: string }> };
 }> = ({ config, notify, onClose, onStarted, initial }) => {
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<Src>('images');
   const [text, setText] = useState(initial?.text ?? ''); // link HOẶC mô tả ngắn HOẶC nội dung bài báo — tự nhận dạng
   const [video, setVideo] = useState(''); // video tham khảo (đường dẫn trên máy chủ)
-  const [imgs, setImgs] = useState<Array<{ path: string; url: string; name: string }>>(initial?.images ?? []); // ảnh 1 = hook
+  const [imgs, setImgs] = useState<Array<{ path: string; url: string; name: string }>>([]); // ảnh 1 = hook (ảnh thật người dùng đính kèm)
+  const [refs, setRefs] = useState<Array<{ path: string; url: string; name: string }>>(initial?.refPhotos ?? []); // ảnh tin → vẽ lại bằng code
   const [imgCredit, setImgCredit] = useState('');
+  const [imgRights, setImgRights] = useState(''); // căn cứ quyền dùng ảnh tải lên (bắt buộc chọn); ảnh từ tab Nguồn Tin đã có hồ sơ riêng
+  const needRights = imgs.length > 0;
   const [ending, setEnding] = useState(''); // câu kết mong muốn (trống → Claude tự viết như cũ)
   const [context, setContext] = useState(''); // mô tả ngữ cảnh để Claude đề xuất câu kết
-  const [style, setStyle] = useState('cutout');
-  const [dur, setDur] = useState(0);
-  const [langs, setLangs] = useState<string[]>(initial?.langs?.length ? initial.langs : ['vi']); // chọn cả hai → 2 video chung một tin
-  const [rauto, setRauto] = useState(false);
-  const [tone, setTone] = useState('trung-lap');
+  const prefs = loadPrefs();
+  const [style, setStyle] = useState<string>(prefs.style ?? 'cutout');
+  const [dur, setDur] = useState<number>(typeof prefs.dur === 'number' ? prefs.dur : 0);
+  const [langs, setLangs] = useState<string[]>(initial?.langs?.length ? initial.langs : prefs.langs?.length ? prefs.langs : ['vi']); // chọn cả hai → 2 video chung một tin
+  const [rauto, setRauto] = useState<boolean>(prefs.auto === true);
+  const [tone, setTone] = useState<string>(prefs.tone ?? 'trung-lap');
+  const [showVoice, setShowVoice] = useState(false); // ô chọn giọng mặc định ẩn — bấm biểu tượng micro để hiện
   // giọng đọc theo ngôn ngữ (mặc định theo danh mục máy chủ); nghe thử = file mp3 dựng sẵn → phát ngay
   const vcat: Record<string, { default: string; voices: Json[] }> = config.voices ?? {};
-  const [voices, setVoices] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(vcat).map(([k, v]) => [k, v.default])));
+  const [voices, setVoices] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      Object.entries(vcat).map(([k, v]) => {
+        const pv = prefs.voices?.[k];
+        return [k, pv && v.voices.some((x) => x.id === pv) ? pv : v.default]; // giọng đã chọn lần trước (nếu còn trong danh sách)
+      }),
+    ),
+  );
+  React.useEffect(() => savePrefs({ style, dur, langs, tone, voices, auto: rauto }), [style, dur, langs, tone, voices, rauto]);
+  const voiceName = (lg: string) => (vcat[lg]?.voices ?? []).find((x) => x.id === voices[lg])?.label ?? voices[lg];
   const [playing, setPlaying] = useState<string>('');
   const audioRef = React.useRef<HTMLAudioElement | null>(null);
   const preview = (lg: string) => {
@@ -114,11 +155,15 @@ export const NewVideo: React.FC<{
 
   const start = async () => {
     if (!ready) return notify('Thêm ít nhất một nguồn: link, mô tả, nội dung bài báo hoặc video tham khảo', true);
+    if (needRights && !imgRights) {
+      setTab('images');
+      return notify('Chọn “Quyền dùng ảnh” cho ảnh đính kèm trước (để kiểm tra an toàn khi đăng)', true);
+    }
     setBusy(true);
     try {
       const job: Json = await api.startJob({
         kind: 'real_analyze', uniqueName: true, type: 'tin-tuc', name, lang: langs[0], langs, style, auto: rauto, tone, voices: Object.fromEntries(langs.map((l) => [l, voices[l]])), duration: dur, format: fmt, links: linkList, brief, video,
-        article: det.article, images: imgs.map((x) => x.path), imageCredit: imgCredit,
+        article: det.article, images: imgs.map((x) => x.path), imageCredit: imgCredit, imageRights: needRights ? imgRights : '', refPhotos: refs.map((x) => x.path),
         ending, context,
       });
       notify(rauto ? 'Đã bắt đầu tự động — chỉ việc chờ nhận video' : 'Claude đang tìm và đối chiếu nguồn…');
@@ -225,6 +270,24 @@ export const NewVideo: React.FC<{
                         : 'Tự nhận dạng: link → đọc bài; vài câu → mô tả ngắn; đoạn dài → nội dung bài báo.'}
                   </small>
                             </label>
+            {refs.length > 0 && (
+              <div className="nv-refs">
+                <span className="no-cap">
+                  <b>Ảnh từ tin — vẽ lại bằng code ({refs.length})</b> · Claude xem để dựng cảnh, ảnh gốc không vào video
+                </span>
+                <div className="nt-ref-strip">
+                  {refs.map((r) => (
+                    <div key={r.path} className="nt-ref">
+                      <img src={r.url} alt="" referrerPolicy="no-referrer" />
+                      <span className="nt-ref-tag no-cap">Vẽ lại</span>
+                      <button className="nt-ref-x" title="Bỏ ảnh mẫu" onClick={() => setRefs((x) => x.filter((y) => y.path !== r.path))}>
+                        <Icon name="close" size={12} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="nv-tabs">
               {SRC.map(([k, l, ic]) => (
                 <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
@@ -277,6 +340,23 @@ export const NewVideo: React.FC<{
                     />
                     <input className="grow" value={imgCredit} placeholder="Nguồn ảnh (vd: Cục CSGT)" onChange={(e) => setImgCredit(e.target.value)} />
                   </div>
+                  {needRights && (
+                    <div className="nv-rights">
+                      <select value={imgRights} onChange={(e) => setImgRights(e.target.value)} className={imgRights ? '' : 'need'}>
+                        <option value="">— Quyền dùng ảnh (bắt buộc chọn) —</option>
+                        {RIGHTS.map(([k, l]) => (
+                          <option key={k} value={k}>
+                            {l}
+                          </option>
+                        ))}
+                      </select>
+                      {imgRights === 'chua-ro' && (
+                        <small className="nv-rights-warn no-cap">
+                          ⛔ Ảnh chưa rõ quyền có thể bị chủ ảnh khiếu nại (YouTube tính gậy bản quyền). Ghi nguồn không thay cho xin phép — nên dùng ảnh tự chụp / giấy phép mở, hoặc bật “Không dùng ảnh chưa rõ quyền” ở bước Xuất.
+                        </small>
+                      )}
+                    </div>
+                  )}
                 </>
               )}
               {tab === 'video' && (
@@ -375,7 +455,22 @@ export const NewVideo: React.FC<{
                 </select>
               </label>
             </div>
-            {langs
+            <div className="nv-voice-sum">
+              <button type="button" className={'icon-btn nv-voice-btn' + (showVoice ? ' on' : '')} title={showVoice ? 'Ẩn chọn giọng đọc' : 'Đổi giọng đọc'} onClick={() => setShowVoice((x) => !x)}>
+                <Icon name="mic" size={16} />
+              </button>
+              <span className="no-cap" onClick={() => setShowVoice((x) => !x)}>
+                Giọng đọc:{' '}
+                <b>
+                  {langs
+                    .filter((lg) => vcat[lg])
+                    .map((lg) => voiceName(lg))
+                    .join(' · ')}
+                </b>
+              </span>
+            </div>
+            {showVoice &&
+              langs
               .filter((lg) => vcat[lg])
               .map((lg) => (
                 <div key={lg} className="field nv-voice">

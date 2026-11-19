@@ -15,13 +15,15 @@ export const Sidebar: React.FC<{
   onLibrary: () => void;
   onHinh: () => void;
   onNguonTin: () => void;
+  onHoatCanh: () => void;
+  onAmThanh: () => void;
   /** điện thoại: menu trượt đang mở */
   open?: boolean;
   onOpen: (name: string, type: string) => void;
   onNew: () => void;
   notify: (m: string, err?: boolean) => void;
   acctBump: number;
-}> = ({ skills, projects, libraryCount, view, open, onLibrary, onHinh, onNguonTin, onOpen, onNew, notify, acctBump }) => {
+}> = ({ skills, projects, libraryCount, view, open, onLibrary, onHinh, onNguonTin, onHoatCanh, onAmThanh, onOpen, onNew, notify, acctBump }) => {
   const [closed, setClosed] = useState<Record<string, boolean>>(() => {
     try {
       return JSON.parse(localStorage.getItem('aw.closed') || '{}');
@@ -58,6 +60,12 @@ export const Sidebar: React.FC<{
         </button>
         <button className={'nav-item' + (view.kind === 'hinh' ? ' on' : '')} onClick={onHinh}>
           <Icon name="shapes" /> Thư viện hình
+        </button>
+        <button className={'nav-item' + (view.kind === 'hoatcanh' ? ' on' : '')} onClick={onHoatCanh}>
+          <Icon name="film" /> Thư viện hoạt cảnh
+        </button>
+        <button className={'nav-item' + (view.kind === 'amthanh' ? ' on' : '')} onClick={onAmThanh}>
+          <Icon name="music" /> Thư viện âm thanh
         </button>
       </div>
       <div className="groups">
