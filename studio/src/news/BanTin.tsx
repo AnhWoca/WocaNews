@@ -11,6 +11,7 @@ import { Group } from '../real/Overlays';
 import { LibItem, LibraryContext, Sticker } from '../real/Stickers';
 import { STYLES, StyleContext } from '../styles';
 import { Cut, CutsceneLayer } from './Cutscenes';
+import { CoverSpec, HookCover, useCoverFont } from '../thumb/Cover';
 import { Action, CharacterSpec, Emotion, StyleName } from '../types';
 
 /**
@@ -71,6 +72,9 @@ export interface BanTinProps {
   /** đoạn hoạt hình minh họa chen sau câu nổi bật (pipeline/cutscenes.py) */
   cutscenes?: Cut[];
   cutLabel?: string;
+  /** ảnh hook kiểu thẻ tin (pipeline thumbs/cover) + số khung hiện ở đầu video */
+  cover?: CoverSpec | null;
+  hookFrames?: number;
 }
 
 const FAM = 'WocaNewsHead';
@@ -200,6 +204,7 @@ export const BanTin: React.FC<BanTinProps> = (p) => {
   const frame = useCurrentFrame();
   useFont(p.font);
   useMotionFonts(p.fontBase, true);
+  useCoverFont(p.cover?.titleFont);
   const st = STYLES[p.style] ?? STYLES.cutout;
   const br = p.brand ?? BRAND;
   const { width: W, height: H } = p;
@@ -320,6 +325,8 @@ export const BanTin: React.FC<BanTinProps> = (p) => {
               )}
 
               <CutsceneLayer cuts={p.cutscenes} frame={frame} W={W} H={H} label={p.cutLabel} />
+              {/* ảnh hook toàn màn hình (kiểu thẻ tin) ở đầu video */}
+              {p.cover && (p.hookFrames ?? 0) > 0 && <HookCover c={p.cover} frame={frame} end={p.hookFrames ?? 0} fps={p.fps} width={W} height={H} />}
               {/* nguồn: MỘT dòng nhỏ góc dưới phải (cách lề 10 px), luôn trên cùng — không đọc thành lời */}
               {ed.sources.length > 0 && (() => {
                 const txt = `${ed.sourcesLabel}: ${ed.sources.join(' · ')}`;

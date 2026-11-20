@@ -18,14 +18,24 @@ const FILTERS: Array<[string, string]> = [
   ['chien-su', 'Chiến sự'],
   ['khac', 'Tin khác'],
 ];
-const SRC_SHORT: Record<string, string> = { ap: 'AP', cnn: 'CNN', nyt: 'NYT', nbc: 'NBC', abc: 'ABC' };
+const SRC_SHORT: Record<string, string> = { ap: 'AP', cnn: 'CNN', nyt: 'NYT', nbc: 'NBC', abc: 'ABC', vne: 'VnE', tt: 'TT', tn: 'TN' };
 const SRC_ORDER = ['ap', 'cnn', 'nyt', 'nbc', 'abc'];
+const SRC_ORDER_VI = ['vne', 'tt', 'tn'];
+/** lọc theo nhóm báo */
+const PAPERS: Array<[string, string]> = [
+  ['all', 'Mọi báo'],
+  ['vi', 'Báo Việt'],
+  ['en', 'Báo quốc tế'],
+];
 const IMG_SRC: Array<[RegExp, string]> = [
   [/nyt\.com/, 'NYT'],
   [/cnn\.com/, 'CNN'],
   [/nbcnews\.com/, 'NBC'],
   [/abcnews/, 'ABC'],
   [/apnews\.com/, 'AP'],
+  [/vnecdn\.net|vnexpress/, 'VnE'],
+  [/tuoitre/, 'TT'],
+  [/thanhnien/, 'TN'],
 ];
 
 export type PickedImg = { path: string; url: string; name: string };
@@ -40,6 +50,11 @@ const ago = (ts?: number) => {
   const h = Math.round(m / 60);
   return h < 24 ? `${h} giờ trước` : `${Math.round(h / 24)} ngày trước`;
 };
+const dday = (ts?: number) => {
+  if (!ts) return '';
+  const d = new Date(ts * 1000);
+  return d.toDateString() === new Date().toDateString() ? '' : d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }) + ' ';
+};
 const hhmm = (ts?: number) => (ts ? new Date(ts * 1000).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '');
 
 /** Tab "Nguồn Tin": chủ đề nóng trong ngày từ AP, CNN, NYT, NBC, ABC — dịch tiếng Việt, ưu tiên kinh tế/tài chính/chứng khoán/chiến sự. */
@@ -51,6 +66,7 @@ export const NguonTin: React.FC<{
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState(() => localStorage.getItem('aw.nt.filter') || 'uu-tien');
   const [showEn, setShowEn] = useState(() => localStorage.getItem('aw.nt.en') === '1');
+  const [paper, setPaper] = useState(() => localStorage.getItem('aw.nt.paper') || 'all');
   const [open, setOpen] = useState<string | null>(null);
 
   const load = useCallback(
@@ -80,12 +96,14 @@ export const NguonTin: React.FC<{
     try {
       localStorage.setItem('aw.nt.filter', filter);
       localStorage.setItem('aw.nt.en', showEn ? '1' : '0');
+      localStorage.setItem('aw.nt.paper', paper);
     } catch {
       /* bỏ qua */
     }
-  }, [filter, showEn]);
+  }, [filter, showEn, paper]);
 
-  const items: Json[] = data?.items ?? [];
+  const all: Json[] = data?.items ?? [];
+  const items: Json[] = all.filter((c) => paper === 'all' || (c.lang ?? 'en') === paper);
   const pass = (c: Json, f: string) =>
     f === 'tat-ca' ? true : f === 'uu-tien' ? c.priority : f === 'khac' ? !c.priority : (c.topics as string[]).includes(f);
   const counts = Object.fromEntries(FILTERS.map(([f]) => [f, items.filter((c) => pass(c, f)).length]));
@@ -97,7 +115,8 @@ export const NguonTin: React.FC<{
     const direct = [c, ...c.related].filter((x: Json) => !x.via).map((x: Json) => x.link as string);
     const links = Array.from(new Set(direct)).slice(0, 3);
     const text = links.length ? links.join('\n') : c.title;
-    onMake({ text, langs: ['vi', 'en'], refPhotos: images });
+    // tin báo Việt → làm bản tiếng Việt; tin báo quốc tế → Việt + Anh
+    onMake({ text, langs: c.lang === 'vi' ? ['vi'] : ['vi', 'en'], refPhotos: images });
   };
 
   return (
@@ -111,16 +130,18 @@ export const NguonTin: React.FC<{
         </div>
         <div className="grow" />
         <span className="muted no-cap nt-upd">
-          {data?.fetched ? `Cập nhật ${hhmm(data.fetched)} · ${items.length} chủ đề` : ''}
+          {data?.fetched ? `Đã lưu lúc ${hhmm(data.fetched)} ${dday(data.fetched)}· ${all.length} chủ đề` : ''}
         </span>
-        <button className="btn" disabled={loading} onClick={() => load(true)} title="Tải lại tin mới nhất từ 5 báo">
+        <button className="btn" disabled={loading} onClick={() => load(true)} title="Tải tin mới nhất từ 8 báo (tin + bản dịch cũ vẫn được lưu, chỉ dịch tiêu đề mới)">
           <Icon name="refresh" size={15} /> {loading ? 'Đang tải…' : 'Làm mới'}
         </button>
       </header>
       <div className="scroll">
         <div className="page nt">
           <p className="hinh-intro no-cap">
-            Tin nổi bật trong ngày từ <b>AP News, CNN, The New York Times, NBC News, ABC News</b> — chỉ để biết vấn đề nào đang nóng.
+            Tin nổi bật trong ngày từ <b>AP News, CNN, The New York Times, NBC News, ABC News</b> và báo Việt <b>VnExpress, Tuổi Trẻ, Thanh
+            Niên</b> — chỉ để biết vấn đề nào đang nóng. Tin và bản dịch được lưu trên máy: mở lại trang không tải/dịch lại, bấm{' '}
+            <b>Làm mới</b> khi muốn lấy tin mới.
             Tin càng nhiều báo cùng đưa càng lên đầu; ưu tiên kinh tế, tài chính, chứng khoán và chiến sự. Bấm <b>Làm video tin này</b> để
             Claude tìm nguồn, kiểm chứng và viết kịch bản tiếng Việt + tiếng Anh.
           </p>
@@ -129,6 +150,13 @@ export const NguonTin: React.FC<{
               {FILTERS.map(([f, l]) => (
                 <button key={f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)}>
                   {l} <span className="count">{counts[f] ?? 0}</span>
+                </button>
+              ))}
+            </div>
+            <div className="seg">
+              {PAPERS.map(([k, l]) => (
+                <button key={k} className={paper === k ? 'on' : ''} onClick={() => setPaper(k)}>
+                  {l}
                 </button>
               ))}
             </div>
@@ -157,7 +185,7 @@ export const NguonTin: React.FC<{
 
           {!data && loading && (
             <div className="empty-state">
-              <span className="spinner" /> Đang lấy tin từ 5 báo…
+              <span className="spinner" /> Đang lấy tin từ 8 báo…
             </div>
           )}
           {data && !shown.length && <div className="empty-state">Không có tin nào ở mục này.</div>}
@@ -207,8 +235,8 @@ const NewsCard: React.FC<{
                 {TOPIC[t]?.[0] ?? t}
               </span>
             ))}
-            <span className="nt-srcs" title={`${srcs.length}/5 báo cùng đưa tin`}>
-              {SRC_ORDER.map((s) => (
+            <span className="nt-srcs" title={`${srcs.length}/${c.lang === 'vi' ? 3 : 5} báo cùng đưa tin`}>
+              {(c.lang === 'vi' ? SRC_ORDER_VI : SRC_ORDER).map((s) => (
                 <span key={s} className={srcs.includes(s) ? 'on' : ''}>
                   {SRC_SHORT[s]}
                 </span>
@@ -217,7 +245,7 @@ const NewsCard: React.FC<{
             <span className="muted">{ago(c.published)}</span>
           </span>
           <span className="nt-title no-cap">{title}</span>
-          {(showEn || !c.titleVi) && c.titleVi && <span className="nt-en-t no-cap">{c.title}</span>}
+          {(showEn || !c.titleVi) && c.titleVi && c.lang !== 'vi' && <span className="nt-en-t no-cap">{c.title}</span>}
           {!open && summary && <span className="nt-sum no-cap">{summary}</span>}
         </span>
         <Icon name="chevron" size={16} className="nt-chev" />

@@ -10,6 +10,7 @@ import { LibItem, LibraryContext, Sticker } from '../real/Stickers';
 import { STYLES, StyleContext } from '../styles';
 import { useImgReady } from '../components/useImgReady';
 import { Action, CharacterSpec, Emotion, StyleName } from '../types';
+import { NewsCardCover, NewsCoverSpec } from './NewsCardCover';
 
 /**
  * Ảnh thumbnail / hook dùng chung cho MỌI skill:
@@ -52,6 +53,8 @@ export interface CoverSpec {
   photoBg?: { image: string; credit?: string | null } | null;
   /** huy hiệu số tập (bộ nhiều tập), vd "#2" */
   badge?: string | null;
+  /** tin tức: ảnh bìa/hook kiểu THẺ TIN (ảnh của tin + thẻ trắng tiêu đề 2 màu) — xem NewsCardCover.tsx */
+  news?: NewsCoverSpec | null;
 }
 
 /** Huy hiệu số tập: tròn, viền đậm, chữ to — nằm ở chỗ trống, không che chữ thương hiệu trên áo. */
@@ -117,7 +120,19 @@ const splitTitle = (t: string, maxLines: number, minPer = 9) => {
   return lines;
 };
 
-export const CoverScene: React.FC<{ c: CoverSpec; width: number; height: number; t?: number }> = ({ c, width, height, t = 0 }) => {
+export const CoverScene: React.FC<{ c: CoverSpec; width: number; height: number; t?: number }> = (props) =>
+  props.c.news ? (
+    <NewsCardCover
+      c={{ ...props.c.news, style: props.c.style, sceneLib: props.c.sceneLib, library: props.c.library, titleFont: props.c.titleFont, lead: props.c.lead, brandText: props.c.brandText }}
+      width={props.width}
+      height={props.height}
+      t={props.t}
+    />
+  ) : (
+    <ClassicCover {...props} />
+  );
+
+const ClassicCover: React.FC<{ c: CoverSpec; width: number; height: number; t?: number }> = ({ c, width, height, t = 0 }) => {
   if (c.photo) return <PhotoCover c={c} width={width} height={height} t={t} />;
   const st = STYLES[c.style] ?? STYLES.cutout;
   const wide = width > height;

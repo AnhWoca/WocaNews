@@ -400,6 +400,29 @@ def api_claude_login(request: Request):
     return CA.login_window()
 
 
+@app.get("/api/gemini")
+def api_gemini():
+    """Gemini CLI (tùy chọn): đã cài/đăng nhập + lựa chọn "Ưu tiên Gemini" và các bước dùng Gemini."""
+    from . import gemini_acct
+
+    return gemini_acct.status()
+
+
+@app.post("/api/gemini/pref")
+def api_gemini_pref(body: dict = Body(...)):
+    from . import gemini_acct
+
+    return gemini_acct.save_pref(body)
+
+
+@app.post("/api/gemini/login")
+def api_gemini_login(request: Request):
+    _local_only(request, "Đăng nhập Gemini (mở cửa sổ trên máy)")
+    from . import gemini_acct
+
+    return gemini_acct.login_window()
+
+
 def _api_job(body: dict):
     kind = body.get("kind")
     if kind in ("real_analyze", "real_build", "real_preview", "real_localize", "real_ending"):
@@ -717,7 +740,7 @@ def api_nguontin_anh_mau(body: dict = Body(...)):
     """Ảnh trong tin người dùng chọn làm ẢNH MẪU ĐỂ VẼ LẠI: tải về input/uploads/tin-<hash>.<ext> để Claude xem lúc
     research rồi vẽ lại cảnh bằng code (bối cảnh, hình dán, đoạn hoạt hình). Ảnh gốc KHÔNG bao giờ vào video
     (tintuc.save_ref_photos → project/<tên>/ref/, không vào user_photos) → không cần căn cứ quyền / nguồn.
-    Chỉ nhận ảnh từ máy chủ ảnh / trang của 5 báo, ≤ 25 MB, JPG/PNG/WEBP."""
+    Chỉ nhận ảnh từ máy chủ ảnh / trang của các báo trong tab (5 báo quốc tế + 3 báo Việt), ≤ 25 MB, JPG/PNG/WEBP."""
     import hashlib
     import urllib.request
 
@@ -725,7 +748,7 @@ def api_nguontin_anh_mau(body: dict = Body(...)):
 
     url = str(body.get("url") or "").strip()
     if not url.startswith("https://") or not nguontin._host_ok(url, nguontin._IMG_HOSTS + nguontin.ARTICLE_HOSTS):
-        raise HTTPException(400, "Chỉ nhận ảnh từ 5 báo trong tab Nguồn Tin.")
+        raise HTTPException(400, "Chỉ nhận ảnh từ các báo trong tab Nguồn Tin.")
     req = urllib.request.Request(url, headers={"User-Agent": nguontin.UA, "Accept": "image/jpeg,image/png,image/webp"})
     try:
         with urllib.request.urlopen(req, timeout=20) as r:  # noqa: S310 — tên miền đã kiểm

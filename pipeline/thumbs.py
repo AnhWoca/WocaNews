@@ -57,3 +57,18 @@ def render_thumbs(cover: dict, public_dir: Path, out_dir: Path, work: Path, suff
             raise RuntimeError(f"Không xuất được {name} (bước thumbnail): {(r.stderr or r.stdout)[-600:]}")
         out.append(dst)
     return out
+
+
+def split_headline(text: str) -> tuple[str, str]:
+    """Tiêu đề thẻ tin → (phần đầu chữ đen, phần sau chữ màu nhấn). Có dấu ':' → tách tại đó; không có → ~1/3 số chữ đầu."""
+    t = re.sub(r"\s+", " ", (text or "").replace("\n", " ")).strip(" .…")
+    words = t.split()
+    if len(words) > 22:
+        t = " ".join(words[:22]) + "…"
+    if ":" in t[: max(4, len(t) * 2 // 3)]:
+        a, b = t.split(":", 1)
+        if a.strip() and b.strip():
+            return a.strip() + ":", b.strip()
+    words = t.split()
+    k = max(1, min(len(words) - 1, round(len(words) * 0.35))) if len(words) > 1 else 0
+    return " ".join(words[:k]), " ".join(words[k:])

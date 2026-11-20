@@ -196,7 +196,7 @@ def register_from_script(cfg, sc: dict, project: str) -> list[str]:
     if not isinstance(new, dict):
         return []
     lib, done = load(cfg), []
-    for k, v in list(new.items())[:2]:
+    for k, v in list(new.items())[:3]:  # 1 cho đoạn minh họa + tối đa 2 cho hook mở đầu
         iid = "c_" + slug(str(k).removeprefix("c_"))
         try:
             spec, warn = validate(cfg, v)
@@ -212,6 +212,9 @@ def register_from_script(cfg, sc: dict, project: str) -> list[str]:
         for ln in sc.get("lines") or []:
             if ln.get("cutscene") == k:
                 ln["cutscene"] = iid
+        for sh in ((sc.get("intro") or {}).get("shots") or []) if isinstance(sc.get("intro"), dict) else []:
+            if isinstance(sh, dict) and sh.get("cut") == k:
+                sh["cut"] = iid
     if done:
         _save(cfg, lib)
         print(f"• Thư Viện Hoạt Cảnh: {len(done)} hoạt cảnh mới ({', '.join(done)}) — chờ duyệt ở trang Thư Viện Hoạt Cảnh", flush=True)

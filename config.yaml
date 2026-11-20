@@ -189,10 +189,18 @@ tintuc:
     enabled: true
     max: 2                     # tối đa mỗi video (tin dài > 14 câu: 3)
     sfx_gain_db: -10
+  cover:
+    layout: the-tin            # ảnh hook + thumbnail kiểu THẺ TIN (ảnh của tin phía trên + thẻ trắng tiêu đề 2 màu); "classic" = kiểu cũ (Woca + chữ to)
+  intro:                      # hook HOẠT HÌNH mở đầu: 5–7 s chuỗi cảnh tóm tắt tin (không lời đọc) rồi mới đọc tin (pipeline/cutscenes.py plan_intro)
+    enabled: true
+    auto: true                 # kịch bản cũ chưa có "intro" → tự ghép ≥ 2 mẫu đúng chủ đề tin
+    min_secs: 5
+    max_secs: 7
   motion: { full_ratio: 0.5 }              # đồ họa chuyển động: màn toàn khung tối đa 50% (mặc định khác lấy theo quaythat.motion)
   words_per_second: { vi: 2.9, en: 2.5 }   # ước lượng tốc độ đọc để tính số chữ theo thời lượng
   min_sources: 2
-  max_sources: 3
+  max_sources: 5                           # tổng nguồn (link đưa vào + nguồn tự tìm)
+  extra_sources: 2                         # BẮT BUỘC tìm + đọc thêm ≥ N nguồn ngoài các link đã đưa trước khi viết
   max_quote_words: 20                      # tối đa MỘT trích dẫn ngắn, kèm nguồn
   line_gap: 0.28                           # nghỉ giữa hai câu (giây)
   setting: auto                            # bối cảnh: auto = theo chủ đề tin (script.json "background" hoặc đoán từ khóa); hoặc tên cố định trong pipeline/settings.py THEMES
@@ -221,3 +229,12 @@ nguontin:
   translate: true             # dịch tiêu đề + tóm tắt sang tiếng Việt bằng Claude Code trên máy (tốn ~1–3 lượt mỗi lần có tin mới)
   translate_model: haiku      # mô hình nhỏ cho việc dịch (trống = mô hình mặc định)
   translate_top: 60           # chỉ dịch N cụm tin đầu danh sách
+  auto_refresh_min: 0         # 0 = mở lại trang KHÔNG tự tải tin mới (dùng bản đã lưu), chỉ tải khi bấm "Làm mới"; > 0 = tự tải khi đệm cũ hơn N phút
+  vi_sources: true            # thêm VnExpress, Tuổi Trẻ, Thanh Niên (tiêu đề tiếng Việt sẵn, không tốn lượt dịch)
+
+ai:                            # Gemini (tùy chọn) — Gemini CLI với tài khoản Google của bạn (pipeline/gemini_acct.py); giao diện: ô "Ưu tiên Gemini"
+  prefer_gemini: false         # mặc định TẮT → chỉ Claude như cũ
+  gemini_steps: [translate, localize, ending, hoatcanh]   # thêm "research" để cả bước tìm nguồn + viết kịch bản dùng Gemini (tiết kiệm nhất)
+  gemini_model: gemini-2.5-pro
+  gemini_fast_model: gemini-2.5-flash                    # dùng cho dịch tiêu đề
+  fallback_claude: true        # Gemini lỗi/hết lượt → tự chạy lại bằng Claude

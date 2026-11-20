@@ -9,7 +9,19 @@ import { EZ, clamp, Pt } from '../lib/kit';
  */
 import { CutSpec, SpecCut } from './CutsceneSpec';
 
-export type Cut = { start: number; end: number; tpl: string; seed?: number; spec?: CutSpec | null };
+export type Cut = {
+  start: number;
+  end: number;
+  tpl: string;
+  seed?: number;
+  spec?: CutSpec | null;
+  /** tốc độ phát mẫu (hook mở đầu co giãn cho vừa 5–7 s) */
+  rate?: number;
+  /** chữ tóm tắt to trên cảnh (hook mở đầu) */
+  caption?: string | null;
+  /** thuộc chuỗi hook mở đầu: cảnh i / n — chỉ mở mống mắt ở cảnh đầu, đóng ở cảnh cuối, giữa các cảnh là cú cắt nhanh */
+  intro?: { i: number; n: number };
+};
 type P = { f: number; D: number; W: number; H: number };
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -449,6 +461,131 @@ const GavelSlam: React.FC<P> = ({ f, W, H }) => {
   );
 };
 
+/* ---------------- 11. xe tông cột đèn (cột cong gập, khói, sao quay) */
+const CrashPole: React.FC<P> = ({ f, W, H }) => {
+  const hit = 31;
+  const sh = shake(f, hit, 32, 16);
+  const px = W * 0.74;
+  const appr = EZ.i2(ramp(f, 0, hit));
+  const cx = f < hit ? lerp(-320, px - 230, appr) : px - 230 - EZ.o3(ramp(f, hit, hit + 10)) * 40;
+  const sq = f >= hit ? 1 - clamp((f - hit) / 12) * 0.5 : 0;
+  const bend = EZ.back(ramp(f, hit, hit + 14)) * 24; // độ cong gập của thân cột (độ)
+  const swing = f >= hit ? Math.sin((f - hit) / 3) * 10 * (1 - ramp(f, hit, hit + 50)) : 0;
+  return (
+    <g transform={`translate(${sh.x},${sh.y})`}>
+      <Sky top="#E98A5B" bottom="#F6D2A2" W={W} H={H} id="cp-sky" />
+      {[0, 1, 2, 3].map((i) => <Rect key={i} x={i * 280 - 40} y={700 - (i % 2) * 140} w={230} h={620 + (i % 2) * 140} r={6} fill={['#B98A86', '#9E7676', '#C29C8E', '#A88080'][i]} k={'cp-bd' + i} shadow={false} />)}
+      {[0, 1, 2, 3].map((i) => [0, 1, 2].map((j) => <Rect key={i + '-' + j} x={i * 280 + 6 + j * 66} y={780 + (i % 2 ? -100 : 40)} w={44} h={60} r={6} fill="#FFE7A8" k={`cp-wn${i}${j}`} shadow={false} opacity={0.75} />))}
+      <Rect x={0} y={1260} w={W} h={H - 1260} r={0} fill="#45494F" k="cp-road" shadow={false} />
+      <Rect x={0} y={1250} w={W} h={34} r={0} fill="#8F8A84" k="cp-curb" shadow={false} />
+      {[0, 1, 2, 3, 4].map((i) => <Rect key={i} x={i * 240 + 20 - ((f < hit ? f : hit) * 14) % 240} y={1450} w={140} h={18} r={9} fill="#F4F0E6" k={'cp-ln' + i} shadow={false} />)}
+      {/* cột đèn: chân cố định, thân trên gập về sau khi bị tông */}
+      <g transform={`translate(${px},1290)`}>
+        <Rect x={-26} y={-80} w={52} h={90} r={10} fill="#3E4652" k="cp-base" />
+        <g transform={`translate(0,-60) rotate(${bend}) translate(0,60)`}>
+          <Rect x={-14} y={-760} w={28} h={700} r={10} fill="#56606E" k="cp-pole" />
+          <g transform={`translate(0,-740) rotate(${swing})`}>
+            <Rect x={-6} y={-6} w={180} h={20} r={8} fill="#56606E" k="cp-arm" />
+            <Poly p={[[150, 10], [220, 10], [204, 58], [166, 58]]} fill="#3E4652" k="cp-lamp" />
+            <Ell cx={185} cy={60} rx={20} ry={12} fill={f >= hit && Math.floor(f / 3) % 2 ? '#6B6B6B' : '#FFE14D'} k="cp-bulb" shadow={false} />
+          </g>
+        </g>
+      </g>
+      {/* vệt tốc độ trước va chạm */}
+      {f < hit && [0, 1, 2].map((i) => <Rect key={i} x={cx - 520 - i * 60} y={1180 + i * 50} w={260} h={10} r={5} fill="#FFFFFF" k={'cp-sp' + i} shadow={false} opacity={0.65} />)}
+      <CarSide x={cx} y={1320} color="#3A3F4A" dir={1} squash={sq} k="cp-car" />
+      {f >= hit && <Poly p={star(px - 40, 1230, 170 * EZ.back(ramp(f, hit, hit + 8)), 9, 0.5)} fill="#FFE14D" k="cp-bang" />}
+      {f >= hit + 10 && <Stars x={cx} y={1080} f={f} k="cp-st" />}
+      {f >= hit &&
+        [0, 1, 2, 3].map((i) => (
+          <Ell key={i} cx={px - 120 + (i - 1.5) * 70} cy={1200 - (f - hit) * 5 - i * 40} rx={50 + (f - hit) * 1.2} ry={42 + (f - hit)} fill="#8E8A86" k={'cp-sm' + i} shadow={false} opacity={clamp(0.9 - (f - hit) / 60)} />
+        ))}
+      <Flash f={f} at={hit} W={W} H={H} />
+    </g>
+  );
+};
+
+/* ---------------- 12. bắt giữ + tang vật (còng tay, bàn tang vật, đèn chụp ảnh) — nhân vật hoạt hình, không người thật */
+const Person: React.FC<{ x: number; y: number; body: string; cap?: string; skin: string; k: string; bow?: number; armsBack?: boolean }> = ({ x, y, body, cap, skin, k, bow = 0, armsBack }) => (
+  <g transform={`translate(${x},${y}) rotate(${bow})`}>
+    <Rect x={-60} y={150} w={44} h={170} r={16} fill="#2D3340" k={k + 'lg1'} />
+    <Rect x={16} y={150} w={44} h={170} r={16} fill="#2D3340" k={k + 'lg2'} />
+    <Rect x={-80} y={-30} w={160} h={210} r={40} fill={body} k={k + 'bd'} />
+    {!armsBack && <Rect x={-112} y={-10} w={40} h={170} r={18} fill={body} k={k + 'a1'} />}
+    {!armsBack && <Rect x={72} y={-10} w={40} h={170} r={18} fill={body} k={k + 'a2'} />}
+    <Ell cx={0} cy={-100} rx={66} ry={72} fill={skin} k={k + 'hd'} />
+    <Ell cx={-22} cy={-104} rx={8} ry={10} fill="#2B2220" k={k + 'e1'} shadow={false} detail />
+    <Ell cx={22} cy={-104} rx={8} ry={10} fill="#2B2220" k={k + 'e2'} shadow={false} detail />
+    {cap ? (
+      <>
+        <Rect x={-72} y={-178} w={144} h={58} r={20} fill={cap} k={k + 'cp'} />
+        <Rect x={-80} y={-128} w={170} h={18} r={8} fill="#1C2333" k={k + 'cpb'} />
+        <Ell cx={0} cy={-150} rx={14} ry={14} fill="#FFD23F" k={k + 'bdg'} shadow={false} />
+      </>
+    ) : (
+      <Poly p={[[-74, -110], [-60, -176], [0, -196], [60, -176], [74, -110], [50, -150], [-50, -150]]} fill="#3B3B44" k={k + 'hood'} />
+    )}
+  </g>
+);
+const ArrestEvidence: React.FC<P> = ({ f, W, H }) => {
+  const cuff = 16;
+  const table = 40;
+  const flashes = [64, 76];
+  const walk = EZ.o3(ramp(f, 0, cuff));
+  const tIn = EZ.back(ramp(f, table, table + 14));
+  const bob = (i: number) => Math.sin(f / 5 + i) * 4;
+  const sx = lerp(W * 0.2, W * 0.36, walk);
+  return (
+    <g>
+      <Sky top="#2C3550" bottom="#5B6A8C" W={W} H={H} id="ae-sky" />
+      {[0, 1, 2].map((i) => <Rect key={i} x={i * 380 - 40} y={640 - (i % 2) * 120} w={320} h={700 + (i % 2) * 120} r={6} fill={['#3E4A66', '#33405A', '#46537A'][i]} k={'ae-bd' + i} shadow={false} />)}
+      <Rect x={0} y={1260} w={W} h={H - 1260} r={0} fill="#3A3E45" k="ae-road" shadow={false} />
+      {/* xe nghi phạm móp đầu, bốc khói (phía sau) */}
+      <g transform={`translate(${W * 0.58},1215) scale(0.72)`}>
+        <CarSide x={0} y={0} color="#3A3F4A" dir={-1} squash={0.5} k="ae-car" />
+      </g>
+      {[0, 1].map((i) => {
+        const u = (f * 3 + i * 80) % 160;
+        return <Ell key={i} cx={W * 0.58 - 110 + i * 40} cy={1150 - u} rx={40 + u * 0.3} ry={34 + u * 0.25} fill="#7C7A78" k={'ae-sm' + i} shadow={false} opacity={0.6} />;
+      })}
+      {/* đèn xe cảnh sát nhấp nháy hắt lên tường */}
+      <Ell cx={W * 0.82} cy={980} rx={300} ry={220} fill={Math.floor(f / 4) % 2 ? '#E8364F' : '#4C8DF6'} k="ae-glow" shadow={false} opacity={0.18} />
+      {/* cảnh sát dẫn nghi phạm (còng tay ra sau) */}
+      <Person x={sx} y={1180 + bob(1)} body="#7A7F8C" skin="#E2B48C" k="ae-sus" bow={6} armsBack />
+      <Person x={lerp(-W * 0.04, W * 0.13, walk)} y={1170 + bob(2)} body="#1F4FA0" cap="#1F3A7A" skin="#E9B98F" k="ae-pol" />
+      {f >= cuff && (
+        <g transform={`translate(${sx},${1250 + bob(1)})`}>
+          <ellipse cx={-28} cy={0} rx={24} ry={16} fill="none" stroke="#C9CED6" strokeWidth={9} />
+          <ellipse cx={28} cy={0} rx={24} ry={16} fill="none" stroke="#C9CED6" strokeWidth={9} />
+          {f < cuff + 8 && <Poly p={star(0, 0, 70 * EZ.back(ramp(f, cuff, cuff + 6)), 8, 0.5)} fill="#FFE14D" k="ae-click" shadow={false} />}
+        </g>
+      )}
+      {/* bàn tang vật trượt vào: gói hàng quấn băng dính + túi tiền + thẻ vật chứng (không chữ) */}
+      <g transform={`translate(${lerp(W + 420, W * 0.7, tIn)},1340)`}>
+        <Rect x={-260} y={0} w={520} h={36} r={10} fill="#8A5A3B" k="ae-tb" />
+        <Rect x={-230} y={36} w={26} h={200} r={8} fill="#6B4430" k="ae-tl1" />
+        <Rect x={204} y={36} w={26} h={200} r={8} fill="#6B4430" k="ae-tl2" />
+        {[0, 1, 2, 3, 4].map((i) => (
+          <g key={i} transform={`translate(${-200 + (i % 3) * 110 + (i > 2 ? 55 : 0)},${i > 2 ? -128 : -66}) rotate(${i % 2 ? 4 : -3})`}>
+            <Rect x={0} y={0} w={100} h={64} r={10} fill="#F2F0EA" k={'ae-pk' + i} />
+            <Rect x={0} y={26} w={100} h={12} r={4} fill="#C8963E" k={'ae-tp' + i} shadow={false} />
+          </g>
+        ))}
+        <g transform="translate(150,-120)">
+          <Ell cx={0} cy={40} rx={80} ry={74} fill="#B58B4C" k="ae-bag" />
+          <Poly p={[[-30, -26], [30, -26], [14, 2], [-14, 2]]} fill="#9C743C" k="ae-bagn" />
+          <Ell cx={0} cy={50} rx={28} ry={28} fill="#5E8C3A" k="ae-bagm" shadow={false} />
+        </g>
+        <g transform={`translate(-250,-40) rotate(${-14 + Math.sin(f / 6) * 4})`}>
+          <Rect x={0} y={0} w={86} h={54} r={8} fill="#FFD23F" k="ae-tag" />
+          <Ell cx={14} cy={27} rx={8} ry={8} fill="#8A5A3B" k="ae-tagh" shadow={false} />
+        </g>
+      </g>
+      {flashes.map((at) => <Flash key={at} f={f} at={at} W={W} H={H} />)}
+    </g>
+  );
+};
+
 const TPL: Record<string, React.FC<P>> = {
   missile_strike: MissileStrike,
   gunfight: Gunfight,
@@ -460,20 +597,36 @@ const TPL: Record<string, React.FC<P>> = {
   gold_shine: GoldShine,
   fire_truck: FireTruck,
   gavel_slam: GavelSlam,
+  crash_pole: CrashPole,
+  arrest_evidence: ArrestEvidence,
 };
 export const CUTSCENE_NAMES = Object.keys(TPL);
 
-/** Lớp đoạn hoạt hình: phủ toàn khung trong [start, end), mở/đóng bằng mống mắt tròn, nhãn nhỏ "Minh họa" góc trên trái. */
+/** Một khung hình tĩnh của đoạn hoạt hình (ảnh bìa vẽ bằng code: ảnh của tin khi không có ảnh thật). Trả nhóm SVG 1080x1920. */
+export const CutStill: React.FC<{ tpl: string; f: number; spec?: CutSpec | null; W: number; H: number; seed?: string }> = ({ tpl, f, spec, W, H, seed }) => {
+  const C = TPL[tpl];
+  if (spec) return <SpecCut spec={spec} f={f} W={W} H={H} seed={seed} />;
+  return C ? <C f={f} D={f * 2} W={W} H={H} /> : null;
+};
+
+/** Lớp đoạn hoạt hình: phủ toàn khung trong [start, end), mở/đóng bằng mống mắt tròn, nhãn nhỏ "Minh họa" góc trên trái.
+ *  Hook mở đầu (cut.intro): các cảnh nối nhau bằng cú cắt nhanh (lóe trắng + phóng giật), chữ tóm tắt to ở nửa dưới. */
 export const CutsceneLayer: React.FC<{ cuts?: Cut[]; frame: number; W: number; H: number; label?: string }> = ({ cuts, frame, W, H, label }) => {
   const c = (cuts ?? []).find((x) => frame >= x.start && frame < x.end);
   if (!c) return null;
   const C = TPL[c.tpl];
   if (!C && !c.spec) return null; // mẫu vẽ sẵn hoặc hoạt cảnh từ công thức (Thư Viện Hoạt Cảnh)
-  const f = frame - c.start;
-  const D = c.end - c.start;
-  const open = EZ.o3(clamp(f / 7));
-  const close = clamp((c.end - frame) / 6);
+  const rate = c.rate ?? 1;
+  const g = frame - c.start; // khung trên video
+  const f = Math.floor(g * rate); // khung của mẫu (hook mở đầu co giãn cho vừa 5–7 s)
+  const D = Math.round((c.end - c.start) * rate);
+  const it = c.intro;
+  const open = it && it.i > 0 ? 1 : EZ.o3(clamp(g / 7));
+  const close = it && it.i < it.n - 1 ? 1 : clamp((c.end - frame) / 6);
   const r = Math.hypot(W, H) * Math.min(open, close);
+  const punch = it && it.i > 0 ? 1 + 0.08 * (1 - EZ.o3(clamp(g / 8))) : 1;
+  const capIn = EZ.back(clamp((g - 3) / 9));
+  const capOut = it && it.i < it.n - 1 ? 1 : clamp((c.end - frame) / 5);
   return (
     <AbsoluteFill style={{ zIndex: 70 }}>
       <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: 'absolute', inset: 0 }}>
@@ -485,14 +638,39 @@ export const CutsceneLayer: React.FC<{ cuts?: Cut[]; frame: number; W: number; H
         <g clipPath={`url(#cs-iris-${c.start})`}>
           <rect width={W} height={H} fill="#111" />
           {/* phóng nhẹ 6% để khi rung khung không lộ mép */}
-          <g transform={`translate(${W / 2},${H / 2}) scale(1.06) translate(${-W / 2},${-H / 2})`}>
+          <g transform={`translate(${W / 2},${H / 2}) scale(${1.06 * punch}) translate(${-W / 2},${-H / 2})`}>
             {c.spec ? <SpecCut spec={c.spec} f={f} W={W} H={H} seed={String(c.seed ?? '')} /> : C && <C f={f} D={D} W={W} H={H} />}
           </g>
+          {it && it.i > 0 && g < 4 && <rect width={W} height={H} fill="#FFFFFF" opacity={0.85 * (1 - g / 4)} />}
         </g>
       </svg>
       {label && (
         <div style={{ position: 'absolute', left: 24, top: 150, opacity: Math.min(open, close) * 0.85, background: 'rgba(0,0,0,0.55)', color: '#fff', fontFamily: "'Be Vietnam Pro', sans-serif", fontWeight: 700, fontSize: 24, padding: '6px 14px', borderRadius: 8 }}>
           {label}
+        </div>
+      )}
+      {it && (
+        <div style={{ position: 'absolute', left: 60, right: 60, top: 1500, display: 'flex', gap: 10, justifyContent: 'center', opacity: Math.min(open, close) }}>
+          {Array.from({ length: it.n }, (_, j) => (
+            <span key={j} style={{ width: j === it.i ? 54 : 18, height: 10, borderRadius: 6, background: j <= it.i ? '#FFD23F' : 'rgba(255,255,255,0.45)' }} />
+          ))}
+        </div>
+      )}
+      {c.caption && (
+        <div
+          style={{
+            position: 'absolute', left: 60, right: 60, top: 1540, display: 'flex', justifyContent: 'center',
+            transform: `translateY(${(1 - capIn) * 60}px) scale(${0.9 + 0.1 * capIn})`, opacity: Math.min(clamp(capIn * 1.4), capOut),
+          }}
+        >
+          <span
+            style={{
+              background: '#FFD23F', color: '#14171F', fontFamily: "'Be Vietnam Pro', sans-serif", fontWeight: 900, fontSize: (c.caption.length > 20 ? 52 : 62), lineHeight: 1.15,
+              padding: '14px 30px', borderRadius: 18, textAlign: 'center', textTransform: 'uppercase', boxShadow: '0 12px 0 rgba(0,0,0,0.35)', maxWidth: 960,
+            }}
+          >
+            {c.caption}
+          </span>
         </div>
       )}
     </AbsoluteFill>

@@ -112,7 +112,17 @@ class Placer:
 
 
 def claude_json(prompt: str, path: Path, step: str, timeout: int = 900, tools: tuple[str, ...] = ("Read", "Write", "Edit")) -> dict | None:
-    """Chạy Claude Code (claude -p, chỉ các công cụ cho phép) để viết file JSON. Trả None nếu không có Claude."""
+    """Chạy Claude Code (claude -p, chỉ các công cụ cho phép) để viết file JSON. Trả None nếu không có Claude.
+    Người dùng bật "Ưu tiên Gemini" cho bước này (pipeline/gemini_acct.py) → chạy Gemini CLI trước; lỗi thì quay về Claude."""
+    from . import gemini_acct
+
+    if gemini_acct.use_for(gemini_acct.kind_of(step)):
+        try:
+            return gemini_acct.gemini_json(prompt, path, step, timeout)
+        except Exception as e:  # noqa: BLE001
+            if not gemini_acct.pref().get("fallback", True):
+                raise SystemExit(f"Lỗi ở bước “{step}” (Gemini): {e}")
+            print(f"! Gemini chưa làm được bước “{step}” ({str(e)[:160]}) — chuyển sang Claude.", flush=True)
     exe = shutil.which("claude")
     if not exe:
         return None

@@ -5,6 +5,7 @@ import { Icon, SKILL_ICON } from '../Icons';
 import { vn } from '../i18n';
 import { fmtDur, fmtLong, useNow } from './Progress';
 import { ClaudeAccount } from './ClaudeAccount';
+import { GeminiToggle } from './GeminiToggle';
 
 /** Cột trái: logo, Thư viện, dự án nhóm theo skill (đóng/mở được), thời gian đã tốn từng dự án. */
 export const Sidebar: React.FC<{
@@ -121,6 +122,7 @@ export const Sidebar: React.FC<{
         })}
       </div>
       <ClaudeAccount notify={notify} bump={acctBump} />
+      <GeminiToggle notify={notify} />
       <div className="side-foot">
         <span title="Tổng thời gian máy đã chạy">
           <Icon name="clock" size={11} /> {fmtLong(total)}

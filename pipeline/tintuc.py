@@ -201,6 +201,7 @@ Thời lượng video: {dur_text} → kịch bản {words_text} chữ {lang_name
 
 Việc cần làm:
 1. Đọc (WebFetch) các link người dùng đưa (nếu có) và TÌM thêm (WebSearch) để có {smin}–{smax} NGUỒN ĐỘC LẬP (khác cơ quan chủ quản; ưu tiên hãng tin lớn, cơ quan chính thức). Ghi tên, url, ngày đăng.
+   BẮT BUỘC trước khi viết: tìm và ĐỌC thêm ít nhất {extra} nguồn tham khảo KHÁC ngoài các link đã đưa (dù đã có nhiều link cùng tin) — báo khác, cơ quan chính thức, hãng tin quốc tế/trong nước — để đối chiếu số liệu, diễn biến, bối cảnh. Không tìm được thì ghi rõ vào "uncertain".
 2. Tách các thông tin (claim) sẽ nói; mỗi claim ghi nguồn xác nhận và độ chắc: "verified" (≥ 2 nguồn độc lập khớp nhau), "likely" (1 nguồn uy tín, chưa có nguồn thứ hai), "unverified" (chưa kiểm chứng / các nguồn mâu thuẫn).
 3. Viết kịch bản BẰNG LỜI CỦA MÌNH (không chép câu của báo), đúng thứ tự phần: hook → what (chuyện gì xảy ra) → why (vì sao quan trọng) → unclear (điều chưa rõ / sắp tới) → close (kết + MỘT câu hỏi mời bình luận). KHÔNG đọc tên nguồn trong lời (không "theo VnExpress", "theo báo…", "theo Tuổi Trẻ"…) — nguồn của MỖI câu ghi ở card.source (hiện chữ nhỏ trên hình); chỉ được nói chức danh/cơ quan khi chính họ là người phát ngôn/ra quyết định (vd "CSGT Hải Phòng cho biết"). Thông tin "unverified" KHÔNG được nói như sự thật — chỉ nhắc ở phần unclear là "chưa được xác nhận".
 4. Tối đa MỘT trích dẫn ngắn (≤ {qmax} chữ), nguyên văn từ nguồn, ghi nguồn; tuyệt đối không bịa trích dẫn.
@@ -220,7 +221,8 @@ Viết file {path} (JSON UTF-8) đúng khuôn:
   "quote": {{"text": "...", "source": "s1"}},
   "question": "câu hỏi mời bình luận (cũng là câu cuối của phần close)",
   "background": "bối cảnh vẽ hợp chủ đề tin, thuộc: {themes}",
-  "hook": "chữ hook 3 giây ≤ 8 chữ", "thumb_title": "1–3 chữ", "title": "≤ 70 ký tự", "description": "2–3 câu, có nguồn",
+  "hook": "chữ hook 3 giây ≤ 8 chữ", "thumb_title": "1–3 chữ",
+  "thumb_headline": "tiêu đề ẢNH BÌA kiểu thẻ tin 10–18 chữ: 'NHÃN NGẮN: ý tin hấp dẫn' (vd 'SỢ ĐI SỢ: Cận cảnh màn rượt đuổi…'), đúng sự thật, không số chưa có trong claims", "title": "≤ 70 ký tự", "description": "2–3 câu, có nguồn",
   "hashtags": {{"broad": ["#..."], "niche": ["#..."], "brand": ["#AnhWoca"]}},
   "uncertain": ["..."]
 }}
@@ -686,9 +688,13 @@ def research(cfg, name: str, links: list[str], brief: str, duration: int = 60, l
             from .cutscenes import rule as cutscene_rule
 
             extra += cutscene_rule(cfg)
+            if (T.get("intro") or {}).get("enabled", True):  # hook hoạt hình mở đầu 5–7 s tóm tắt tin
+                from .cutscenes import intro_rule
+
+                extra += intro_rule(cfg, LANG_NAME.get(lang, lang))
         vrule = (vrule + "\n" + extra).strip()
         prompt = RESEARCH_PROMPT.format(today=today, req=req, dur_text=dur_text, words_text=words_text, length_rule=length_rule, lang_name=LANG_NAME.get(lang, lang), tone=TONE.get(tone, tone),
-                                        smin=T["min_sources"], smax=T["max_sources"], qmax=T["max_quote_words"],
+                                        smin=T["min_sources"], smax=T["max_sources"], extra=int(T.get("extra_sources", 2)), qmax=T["max_quote_words"],
                                         sensitive=", ".join(T["sensitive_topics"]), path=sp.as_posix(), stickers=sticker_prompt(cfg), brand=cfg.brand,
                                         themes=", ".join(THEMES), scene_hint=boicanh_hint(cfg), fx=", ".join(FX), tod=", ".join(TOD),
                                         format_rule=_fmt_rule(fmt, stock), video_rule=vrule)
@@ -824,9 +830,10 @@ Viết bản {lang_name} cho CÙNG tin này vào file {dst} (JSON UTF-8, ĐÚNG 
   Beat "photo": GIỮ NGUYÊN toàn bộ data (query, candidates, pick), chỉ dịch caption. "person": giữ name, dịch role.
 - SỐ LIỆU: giữ đúng mọi con số như nguồn (viết theo kiểu {lang_name}, vd 2,800); KHÔNG quy đổi tiền tệ, không làm tròn khác đi.
 - "quote": nguồn trích dẫn không phải {lang_name} → dịch sát nghĩa, thêm "translated": true; trong câu đọc nói rõ là lời dịch (vd "as quoted by Tuổi Trẻ"). Không bịa trích dẫn.
-- Viết bằng {lang_name}: category (1–2 chữ IN HOA), headline, hook (≤ 8 từ), thumb_title (1–3 từ), title (≤ 70 ký tự), description (2–3 câu, có nguồn), hashtags (broad, niche, brand: ["#AnhWoca"]), question (câu hỏi mời bình luận = ý câu cuối), uncertain.
+- Viết bằng {lang_name}: category (1–2 chữ IN HOA), headline, hook (≤ 8 từ), thumb_title (1–3 từ), title (≤ 70 ký tự), description (2–3 câu, có nguồn), hashtags (broad, niche, brand: ["#AnhWoca"]), question (câu hỏi mời bình luận = ý câu cuối), thumb_headline (10–18 từ, dạng "NHÃN: ý tin"), uncertain.
 - Người xem là quốc tế: thêm ngắn gọn bối cảnh địa danh nếu cần (vd "in northern Vietnam") nhưng không thêm sự kiện.
-- Không viết chữ "{brand}" ở lines, hook, card, thumb_title. Chỉ ghi file {dst}; không chạy lệnh shell."""
+- "intro" (hook hoạt hình mở đầu, nếu có): giữ nguyên "cut" từng cảnh, chỉ viết lại "caption" bằng {lang_name} (≤ 6 từ). "intro": null giữ null.
+- Không viết chữ "{brand}" ở lines, hook, card, thumb_title, intro. Chỉ ghi file {dst}; không chạy lệnh shell."""
 
 
 def localize(cfg, src_name: str, dst_name: str, lang: str, force: bool = False) -> Path:
@@ -958,7 +965,9 @@ def build(cfg, name: str, auto: bool = False, style: str | None = None, only_pro
     print(f"• Đọc kịch bản ({ {'kokoro': 'Kokoro', 'piper': 'Piper'}.get(engine, 'VieNeu-TTS') }, offline)...", flush=True)
     A = cfg.audio
     H_ = cfg.raw.get("hook", {})
-    hook_secs = float(H_.get("seconds", 1.8)) if H_.get("enabled", True) and not bantin else 0.0
+    news_card = (T.get("cover") or {}).get("layout", "the-tin") == "the-tin"
+    # ảnh hook toàn màn hình: Hoạt hình luôn có; Bản tin ảnh có khi dùng ảnh bìa kiểu thẻ tin (bắt buộc mỗi tin 1 ảnh riêng)
+    hook_secs = float(H_.get("seconds", 1.8)) if H_.get("enabled", True) and (not bantin or news_card) else 0.0
     t = hook_secs + (0.6 if bantin else 0.25)
     clips, words = [], []
     # đoạn hoạt hình minh họa chen sau câu nổi bật: giọng DỪNG đúng độ dài đoạn (nhịp chậm lại)
@@ -971,6 +980,23 @@ def build(cfg, name: str, auto: bool = False, style: str | None = None, only_pro
     cs_map = (cs_pick(lines, int(CS.get("max", 2 if len(lines) <= 14 else 3)), " ".join(str(sc.get(k) or "") for k in ("topic", "title", "hook")), CUTSCENES)
               if CS.get("enabled", True) else {})
     cs_items = []
+    # HOOK HOẠT HÌNH MỞ ĐẦU: 5–7 s chuỗi cảnh tóm tắt tin (không lời đọc) ngay sau ảnh hook → rồi mới đọc tin
+    from .cutscenes import plan_intro
+
+    IN = T.get("intro") or {}
+    intro = plan_intro(sc, lines, CUTSCENES, IN if CS.get("enabled", True) else {"enabled": False},
+                       " ".join(str(sc.get(k) or "") for k in ("topic", "title", "hook")), cfg.brand)
+    if intro:
+        t = hook_secs
+        for k_, s_ in enumerate(intro):
+            cs_items.append({"tpl": s_["tpl"], "t0": t, "secs": s_["secs"], "line": -1 - k_, "rate": s_["rate"], "caption": s_["caption"],
+                             "intro": {"i": k_, "n": len(intro)}})
+            t += s_["secs"]
+        t += 0.35
+        used = {s_["tpl"] for s_ in intro}
+        cs_map = {i: k for i, k in cs_map.items() if k not in used}  # không chiếu lại cảnh đã có ở đoạn mở đầu
+        print(f"• Hook hoạt hình mở đầu ({sum(s_['secs'] for s_ in intro):.1f}s): " + " → ".join(
+            s_["tpl"] + (f" “{s_['caption']}”" if s_["caption"] else "") for s_ in intro), flush=True)
     if cs_map:
         print("• Đoạn hoạt hình minh họa: " + ", ".join(f"câu {i + 1} → {k}" for i, k in cs_map.items()), flush=True)
     for i, ln in enumerate(lines):
@@ -1125,7 +1151,8 @@ def build(cfg, name: str, auto: bool = False, style: str | None = None, only_pro
     hook_text = str(sc.get("hook") or "").strip()
     if cfg.brand.lower() in hook_text.lower().replace(" ", ""):
         raise SystemExit(f"DỪNG — hook chứa chữ '{cfg.brand}'.")
-    hook = {"text": hook_text, "start": f_(hook_secs), "end": f_(hook_secs + 3), "y": round(H * 0.40), "size": 80} if hook_text else None
+    h0 = clips[0]["start"] - 0.1 if intro else hook_secs  # có hook hoạt hình → chữ hook hiện khi người dẫn bắt đầu đọc
+    hook = {"text": hook_text, "start": f_(h0), "end": f_(h0 + 3), "y": round(H * 0.40), "size": 80} if hook_text else None
     font_src = cfg.path("fonts_dir") / S["font"]
     shutil.copy2(font_src, pub / font_src.name)
     thumb_title = clean_title(sc.get("thumb_title") or hook_text or name, cfg.brand)
@@ -1140,6 +1167,26 @@ def build(cfg, name: str, auto: bool = False, style: str | None = None, only_pro
     hook_photo = user_hook_photo(cfg, proj, name, pub) or first_photo
     cover.update({"scene": theme, "stickers": card_st[:1] if hook_photo else (card_st[:2] or ["exclaim"]),
                   "photoBg": {"image": hook_photo["image"], "credit": hook_photo.get("credit")} if hook_photo else None, "photoCard": None})
+    if news_card:  # ảnh bìa/hook kiểu THẺ TIN: ảnh của tin (thật, không có thì VẼ BẰNG CODE riêng cho tin này) + thẻ tiêu đề 2 màu
+        from .cutscenes import peak_frame
+        from .thumbs import split_headline
+
+        src_cut = next((c_ for c_ in cs_items if c_.get("intro") and c_["intro"]["i"] == (1 if c_["intro"]["n"] >= 3 else 0)), None) \
+            or next((c_ for c_ in cs_items), None)
+        head_txt = str(sc.get("thumb_headline") or sc.get("headline") or sc.get("title") or hook_text or name)
+        if cfg.brand.lower() in head_txt.lower().replace(" ", ""):
+            head_txt = re.sub(re.escape(cfg.brand), "", head_txt, flags=re.I)
+        lead_t, rest_t = split_headline(head_txt)
+        label = str(sc.get("category") or ("TIN NÓNG" if lang == "vi" else "NEWS")).upper()[:18]
+        cover["news"] = {
+            "card": {"label": label, "lead": lead_t, "rest": rest_t},
+            "photo": {"image": hook_photo["image"], "credit": hook_photo.get("credit")} if hook_photo else None,
+            "drawn": ({"tpl": src_cut["tpl"], "f": peak_frame(src_cut["tpl"], CUTSCENES), "spec": CUTSCENES[src_cut["tpl"]].get("spec")}
+                      if src_cut and not hook_photo else None),
+            "scene": theme, "stickers": (card_st or [s_ for sc_ in scenes for s_ in (sc_.get("props") or [])] or ["exclaim"])[:2], "seed": name,
+        }
+        print(f"• Ảnh bìa thẻ tin: {'ảnh thật' if hook_photo else ('vẽ từ hoạt cảnh ' + src_cut['tpl']) if src_cut else 'vẽ bối cảnh ' + str(theme)}"
+              f" · “{lead_t} {rest_t}”", flush=True)
     if bantin and hook_photo and not clips[0].get("photo"):  # bản tin ảnh: cảnh mở dùng ảnh hook làm nền
         clips[0]["photo"] = {"image": hook_photo["image"], "credit": hook_photo.get("credit"), "caption": ""}
     screen = {"image": first_photo["image"], "credit": first_photo.get("credit")} if first_photo else {"sticker": (card_st or ["exclaim"])[0]}
@@ -1151,7 +1198,8 @@ def build(cfg, name: str, auto: bool = False, style: str | None = None, only_pro
              "subSize": S["size"], "emphasis": [], "hook": hook, "safeZone": cfg.subtitle["safe_zone"], "cover": cover if hook_secs else None,
              "hookFrames": f_(hook_secs), "dateStamp": stamp, "sources": sources,
              "sourceLabel": "Nguồn" if lang == "vi" else "Source", "beats": beats, "brand": pick_brand(MG, name), "screen": screen, "seed": name,
-             "cutscenes": [{"start": f_(c_["t0"]), "end": f_(c_["t0"] + c_["secs"]), "tpl": c_["tpl"], "seed": c_["line"], "spec": CUTSCENES[c_["tpl"]].get("spec")} for c_ in cs_items],
+             "cutscenes": [{"start": f_(c_["t0"]), "end": f_(c_["t0"] + c_["secs"]), "tpl": c_["tpl"], "seed": c_["line"], "spec": CUTSCENES[c_["tpl"]].get("spec"),
+                            **({"rate": c_["rate"], "caption": c_["caption"] or None, "intro": c_["intro"]} if c_.get("intro") else {})} for c_ in cs_items],
              "cutLabel": "Minh họa" if lang == "vi" else "Illustration"}
     if bantin:
         props = bantin_props(cfg, props, sc, proj, clips, scenes, f_, nframes, lang, src_names, d)
@@ -1213,6 +1261,8 @@ def build(cfg, name: str, auto: bool = False, style: str | None = None, only_pro
         + (f" · video tham khảo: {Path(proj['ref_video']['path']).name} ({proj['ref_video']['duration']:.0f}s; sự kiện: {(sc.get('ref_video') or {}).get('event', '?')}; nguồn video: {(sc.get('ref_video') or {}).get('origin') or 'không rõ'}) — chỉ là đầu mối, KHÔNG tính là nguồn, kịch bản viết lại bằng lời của mình" if proj.get("ref_video") else ""),
         *([f"- Cùng tin, {len((proj.get('pair') or {}).get('langs') or {})} ngôn ngữ: " + ", ".join(f"{k} → project/{v}" for k, v in ((proj.get('pair') or {}).get('langs') or {}).items())
            + (" (bản này viết lại từ nguồn + claims của bản chính, không tìm web lại)" if (proj.get('pair') or {}).get('main') != name else "")] if proj.get("pair") else []),
+        *([f"- Hook hoạt hình mở đầu: " + " → ".join(f"{s_['tpl']}" + (f" “{s_['caption']}”" if s_['caption'] else "") for s_ in intro)
+           + f" ({sum(s_['secs'] for s_ in intro):.1f}s, không lời đọc)"] if intro else []),
         f"- Tìm nguồn ngày {proj.get('research_date')} (CẦN MẠNG: Claude Code WebSearch/WebFetch) · thời gian dựng {time.time() - t_start:.0f}s", "",
         "## Nguồn tin", "",
     ] + [f"- {s['name']} — {s.get('title', '')} ({s.get('date', '?')}) {s.get('url', '')}" for s in sc.get("sources") or []] + [
@@ -1316,7 +1366,8 @@ def bantin_props(cfg, base: dict, sc: dict, proj: dict, clips: list[dict], scene
     headline = str(sc.get("headline") or sc.get("hook") or sc.get("topic") or "").strip()
     date = f"{d.day:02d}/{d.month:02d}/{d.year}" if lang == "vi" else f"{d.strftime('%b')} {d.day}, {d.year}"
     first_src = (sc.get("sources") or [{}])[0].get("name", "")
-    opening = {"start": 0, "end": min(nframes, f_(3.6)), "category": category, "headline": headline,
+    op0 = max(0.0, clips[0]["start"] - 0.6)  # có hook hoạt hình mở đầu → cảnh mở bản tin hiện ngay sau đoạn đó
+    opening = {"start": f_(op0), "end": min(nframes, f_(op0 + 3.6)), "category": category, "headline": headline,
                "source": (("Nguồn: " if lang == "vi" else "Source: ") + first_src + " · " + date) if first_src else date}
     close = clips[-1]  # cảnh kết chỉ hiện ở CÂU CUỐI (câu hỏi), các câu close trước vẫn ở khung hình thường
     question = str(sc.get("question") or close["line"].get("text") or "").strip()
@@ -1325,7 +1376,7 @@ def bantin_props(cfg, base: dict, sc: dict, proj: dict, clips: list[dict], scene
               "sources": list(dict.fromkeys(re.sub(r"\s*\(.*?\)", "", n).strip() for n in src_names)),  # tên gọn, bỏ ghi chú trong ngoặc
               "sourcesLabel": "Nguồn" if lang == "vi" else "Sources"}
     out = {k: base[k] for k in ("fps", "width", "height", "durationInFrames", "style", "audio", "font", "locale", "palette", "groups",
-                                "safeZone", "beats", "seed", "host", "mouth", "brandText", "motionStep", "cutscenes", "cutLabel")}
+                                "safeZone", "beats", "seed", "host", "mouth", "brandText", "motionStep", "cutscenes", "cutLabel", "cover", "hookFrames")}
     out.update({"shots": shots, "lower": lower, "opening": opening, "ending": ending, "subY": round(base["height"] * 0.635),
                 "subSize": 58, "brand": {"bg": "#101318", "ink": "#F4F5F7", "accent": "#FF6A1F", "hi": "#FFC23D", "muted": "#9AA1AB",
                                          "card": "#1C2027", "dark": "#0A0B0D"}, "creditLabel": "Ảnh" if lang == "vi" else "Photo",
