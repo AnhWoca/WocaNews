@@ -222,7 +222,7 @@ Viết file {path} (JSON UTF-8) đúng khuôn:
   "question": "câu hỏi mời bình luận (cũng là câu cuối của phần close)",
   "background": "bối cảnh vẽ hợp chủ đề tin, thuộc: {themes}",
   "hook": "chữ hook 3 giây ≤ 8 chữ", "thumb_title": "1–3 chữ",
-  "thumb_headline": "tiêu đề ẢNH BÌA kiểu thẻ tin 10–18 chữ: 'NHÃN NGẮN: ý tin hấp dẫn' (vd 'SỢ ĐI SỢ: Cận cảnh màn rượt đuổi…'), đúng sự thật, không số chưa có trong claims", "title": "≤ 70 ký tự", "description": "2–3 câu, có nguồn",
+  "thumb_headline": "tiêu đề ẢNH BÌA kiểu thẻ tin 10–18 chữ: 'NHÃN NGẮN: ý tin hấp dẫn' (vd 'SỢ ĐI SỢ: Cận cảnh màn rượt đuổi…'), đúng sự thật, không số chưa có trong claims", "title": "≤ 70 ký tự", "description": "1–2 câu NGẮN, tổng ≤ 160 ký tự, xúc tích, không lặp tiêu đề, KHÔNG ghi nguồn (hệ thống tự thêm)",
   "hashtags": {{"broad": ["#..."], "niche": ["#..."], "brand": ["#AnhWoca"]}},
   "uncertain": ["..."]
 }}
@@ -833,7 +833,7 @@ Viết bản {lang_name} cho CÙNG tin này vào file {dst} (JSON UTF-8, ĐÚNG 
   Beat "photo": GIỮ NGUYÊN toàn bộ data (query, candidates, pick), chỉ dịch caption. "person": giữ name, dịch role.
 - SỐ LIỆU: giữ đúng mọi con số như nguồn (viết theo kiểu {lang_name}, vd 2,800); KHÔNG quy đổi tiền tệ, không làm tròn khác đi.
 - "quote": nguồn trích dẫn không phải {lang_name} → dịch sát nghĩa, thêm "translated": true; trong câu đọc nói rõ là lời dịch (vd "as quoted by Tuổi Trẻ"). Không bịa trích dẫn.
-- Viết bằng {lang_name}: category (1–2 chữ IN HOA), headline, hook (≤ 8 từ), thumb_title (1–3 từ), title (≤ 70 ký tự), description (2–3 câu, có nguồn), hashtags (broad, niche, brand: ["#AnhWoca"]), question (câu hỏi mời bình luận = ý câu cuối), thumb_headline (10–18 từ, dạng "NHÃN: ý tin"), uncertain.
+- Viết bằng {lang_name}: category (1–2 chữ IN HOA), headline, hook (≤ 8 từ), thumb_title (1–3 từ), title (≤ 70 ký tự), description (1–2 câu ngắn ≤ 160 ký tự, không ghi nguồn), hashtags (broad, niche, brand: ["#AnhWoca"]), question (câu hỏi mời bình luận = ý câu cuối), thumb_headline (10–18 từ, dạng "NHÃN: ý tin"), uncertain.
 - Người xem là quốc tế: thêm ngắn gọn bối cảnh địa danh nếu cần (vd "in northern Vietnam") nhưng không thêm sự kiện.
 - "intro" (hook hoạt hình mở đầu, nếu có): giữ nguyên "cut" từng cảnh, chỉ viết lại "caption" bằng {lang_name} (≤ 6 từ). "intro": null giữ null.
 - Không viết chữ "{brand}" ở lines, hook, card, thumb_title, intro. Chỉ ghi file {dst}; không chạy lệnh shell."""
@@ -971,7 +971,9 @@ def build(cfg, name: str, auto: bool = False, style: str | None = None, only_pro
     news_card = (T.get("cover") or {}).get("layout", "the-tin") == "the-tin"
     # ảnh hook toàn màn hình: Hoạt hình luôn có; Bản tin ảnh có khi dùng ảnh bìa kiểu thẻ tin (bắt buộc mỗi tin 1 ảnh riêng)
     hook_secs = float(H_.get("seconds", 1.8)) if H_.get("enabled", True) and (not bantin or news_card) else 0.0
-    t = hook_secs + (0.6 if bantin else 0.25)
+    # Bản tin ảnh: cảnh mở (nhãn chuyên mục + tiêu đề) đứng yên `tintuc.opening_hold` giây (mặc định 2,5) rồi mới đọc
+    op_hold = float(T.get("opening_hold", 2.5)) if bantin else 0.0
+    t = hook_secs + (op_hold if bantin else 0.25)
     clips, words = [], []
     # đoạn hoạt hình minh họa chen sau câu nổi bật: giọng DỪNG đúng độ dài đoạn (nhịp chậm lại)
     from .cutscenes import pick as cs_pick
@@ -995,7 +997,7 @@ def build(cfg, name: str, auto: bool = False, style: str | None = None, only_pro
             cs_items.append({"tpl": s_["tpl"], "t0": t, "secs": s_["secs"], "line": -1 - k_, "rate": s_["rate"], "caption": s_["caption"],
                              "intro": {"i": k_, "n": len(intro)}})
             t += s_["secs"]
-        t += 0.35
+        t += op_hold if bantin else 0.35
         used = {s_["tpl"] for s_ in intro}
         cs_map = {i: k for i, k in cs_map.items() if k not in used}  # không chiếu lại cảnh đã có ở đoạn mở đầu
         print(f"• Hook hoạt hình mở đầu ({sum(s_['secs'] for s_ in intro):.1f}s): " + " → ".join(
@@ -1369,8 +1371,9 @@ def bantin_props(cfg, base: dict, sc: dict, proj: dict, clips: list[dict], scene
     headline = str(sc.get("headline") or sc.get("hook") or sc.get("topic") or "").strip()
     date = f"{d.day:02d}/{d.month:02d}/{d.year}" if lang == "vi" else f"{d.strftime('%b')} {d.day}, {d.year}"
     first_src = (sc.get("sources") or [{}])[0].get("name", "")
-    op0 = max(0.0, clips[0]["start"] - 0.6)  # có hook hoạt hình mở đầu → cảnh mở bản tin hiện ngay sau đoạn đó
-    opening = {"start": f_(op0), "end": min(nframes, f_(op0 + 3.6)), "category": category, "headline": headline,
+    hold = float((cfg.raw.get("tintuc") or {}).get("opening_hold", 2.5))
+    op0 = max(0.0, clips[0]["start"] - hold)  # cảnh mở bản tin hiện ngay sau hook hoạt hình, đứng yên `hold` giây rồi mới đọc
+    opening = {"start": f_(op0), "end": min(nframes, f_(op0 + hold + 1.2)), "category": category, "headline": headline,
                "source": (("Nguồn: " if lang == "vi" else "Source: ") + first_src + " · " + date) if first_src else date}
     close = clips[-1]  # cảnh kết chỉ hiện ở CÂU CUỐI (câu hỏi), các câu close trước vẫn ở khung hình thường
     question = str(sc.get("question") or close["line"].get("text") or "").strip()

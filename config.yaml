@@ -191,6 +191,7 @@ tintuc:
     sfx_gain_db: -10
   cover:
     layout: the-tin            # ảnh hook + thumbnail kiểu THẺ TIN (ảnh của tin phía trên + thẻ trắng tiêu đề 2 màu); "classic" = kiểu cũ (Woca + chữ to)
+  opening_hold: 2.5            # Bản tin ảnh: cảnh mở (chuyên mục + tiêu đề) đứng yên N giây trước khi người dẫn đọc
   intro:                      # hook HOẠT HÌNH mở đầu: 5–7 s chuỗi cảnh tóm tắt tin (không lời đọc) rồi mới đọc tin (pipeline/cutscenes.py plan_intro)
     enabled: true
     auto: true                 # kịch bản cũ chưa có "intro" → tự ghép ≥ 2 mẫu đúng chủ đề tin

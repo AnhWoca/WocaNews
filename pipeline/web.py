@@ -882,6 +882,37 @@ def api_library():
     return sorted(items, key=lambda x: -x["mtime"])
 
 
+# câu khai báo AI NGẮN cho mô tả (nhãn AI của nền tảng mới là phần chính — xem ghi chú từng nền tảng)
+SHORT_AI = {"vi": "Có dùng AI hỗ trợ kịch bản và giọng đọc.", "en": "AI-assisted script and synthetic voice."}
+DESC_MAX = 160  # ký tự — mô tả/chú thích ngắn gọn, xúc tích
+
+
+def concise_desc(desc: str, sources: list, lang: str = "vi") -> tuple[str, str]:
+    """Mô tả gọn để đăng: bỏ phần "Nguồn: …" trong mô tả (tách thành dòng riêng, chỉ nêu 2 nguồn đầu), giữ 1–2 câu đầu ≤ DESC_MAX ký tự
+    (câu đầu quá dài thì cắt ở ranh giới từ + "…"). Trả (mô tả, dòng nguồn)."""
+    lab = "Nguồn" if lang == "vi" else "Sources"
+    m = re.search(r"\s*(Nguồn|Sources?)\s*:\s*(.+)$", desc or "", re.S | re.I)
+    body = (desc[: m.start()] if m else desc or "").strip()
+    names = [re.sub(r"\s*\(.*?\)", "", str((s or {}).get("name") or "")).strip() for s in sources if isinstance(s, dict)]
+    if not names and m:
+        names = [x.strip(" .") for x in re.split(r"[,;·]", m.group(2)) if x.strip(" .")]
+    names = list(dict.fromkeys(n for n in names if n))
+    more = len(names) - 2
+    src = (f"{lab}: " + ", ".join(names[:2]) + ((f" và {more} nguồn khác" if lang == "vi" else f" + {more} more") if more > 0 else "")) if names else ""
+    sents = re.split(r"(?<=[.!?…])\s+", body)
+    out = ""
+    for s_ in sents:
+        if not out:
+            out = s_
+        elif len(out) + 1 + len(s_) <= DESC_MAX:
+            out += " " + s_
+        else:
+            break
+    if len(out) > DESC_MAX + 40:
+        out = out[:DESC_MAX].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+    return out.strip(), src
+
+
 def _seo_from_txt(p: Path) -> dict:
     """Đọc seo.txt (bản cũ chưa có seo.json): HOOK / TIÊU ĐỀ / MÔ TẢ / HASHTAG."""
     txt = p.read_text(encoding="utf-8") if p.exists() else ""
@@ -926,9 +957,12 @@ def api_library_post(f: str):
             if len(t) > 1 and t.lower() not in {y.lower() for y in tags}:
                 tags.append(t)
     title = (seo.get("title") or "").strip()
-    desc = (seo.get("description") or seo.get("caption") or "").strip()
+    desc_full = (seo.get("description") or seo.get("caption") or "").strip()
+    lang_ = seo.get("lang") or code
+    desc, src_line = concise_desc(desc_full, seo.get("sources") or [], lang_)
+    question = (seo.get("question") or "").strip()
     ai = seo["aiDisclosure"]
-    ai_line = ai.get("descriptionLine", "")
+    ai_line = SHORT_AI.get(lang_, SHORT_AI["en"]) if ai.get("platforms", {}).get("youtube", {}).get("label") else ai.get("descriptionLine", "")
     kids = False
     plat = ai.get("platforms", {})
 
@@ -953,7 +987,7 @@ def api_library_post(f: str):
     platforms = [
         {"id": "youtube", "name": "YouTube", "fields": [
             {"label": "Tiêu đề", "text": yt_title, "limit": 100},
-            {"label": "Mô tả", "text": join(desc, pick(15), ai_line), "limit": 5000},
+            {"label": "Mô tả", "text": join(desc, question, src_line, pick(5), ai_line), "limit": 5000},
             {"label": "Thẻ", "text": ", ".join(yt_tags), "limit": 500},
         ], "notes": [
             ("Dành cho trẻ em: chọn “Có, nội dung dành cho trẻ em”." if kids else "Dành cho trẻ em: chọn “Không” (trừ khi video làm riêng cho trẻ)."),
@@ -961,14 +995,14 @@ def api_library_post(f: str):
             "3 hashtag đầu trong mô tả hiện phía trên tiêu đề.",
         ]},
         {"id": "tiktok", "name": "TikTok", "fields": [
-            {"label": "Chú thích", "text": join(title, desc, pick(6)), "limit": 4000},
+            {"label": "Chú thích", "text": join(desc, question, pick(5)), "limit": 4000},
         ], "notes": [
             "Nhãn AI: " + (plat.get("tiktok", {}).get("note") or ""),
-            "Nên 3–6 hashtag; ảnh bìa: chọn khung đầu (ảnh hook) hoặc tải Ảnh bìa 9:16." + (" Video cho trẻ: TikTok yêu cầu người xem ≥ 13 tuổi — xem lưu ý trong báo cáo." if kids else ""),
+            "Chú thích ngắn: mô tả + câu hỏi + 5 hashtag (nguồn đã có trong video). Ảnh bìa: chọn khung đầu (ảnh hook) hoặc tải Ảnh bìa 9:16." + (" Video cho trẻ: TikTok yêu cầu người xem ≥ 13 tuổi — xem lưu ý trong báo cáo." if kids else ""),
         ]},
         {"id": "meta", "name": "Facebook · Instagram", "fields": [
-            {"label": "Chú thích Facebook", "text": join(title, desc, pick(8), ai_line), "limit": 63206},
-            {"label": "Chú thích Instagram", "text": join(title, desc, pick(5)), "limit": 2200},
+            {"label": "Chú thích Facebook", "text": join(title, desc, question, src_line, pick(5)), "limit": 63206},
+            {"label": "Chú thích Instagram", "text": join(desc, question, pick(5)), "limit": 2200},
         ], "notes": [
             "Nhãn AI: " + (plat.get("facebook_instagram", {}).get("note") or ""),
             "Instagram: tối đa 5 hashtag mỗi bài, chú thích ≤ 2.200 ký tự.",

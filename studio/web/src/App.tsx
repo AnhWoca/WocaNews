@@ -48,9 +48,10 @@ export type Shared = {
 
 export type View = { kind: 'library' } | { kind: 'hinh' } | { kind: 'nguontin' } | { kind: 'hoatcanh' } | { kind: 'amthanh' } | { kind: 'project'; name: string; type: string };
 
+/** Mở web (tab mới) → luôn Thư viện video; tải lại trang (F5) trong cùng tab → giữ trang đang xem (sessionStorage). */
 const loadView = (): View => {
   try {
-    const v = JSON.parse(localStorage.getItem('aw.view') || 'null');
+    const v = JSON.parse(sessionStorage.getItem('aw.view') || 'null');
     if (v && (v.kind === 'library' || v.kind === 'hinh' || v.kind === 'nguontin' || (v.kind === 'project' && v.name))) return v;
   } catch {
     /* bỏ qua */
@@ -97,7 +98,13 @@ export const App: React.FC = () => {
     api.skills().then(setSkills).catch(() => undefined);
     refreshProjects();
   }, [refreshProjects, notify]);
-  useEffect(() => localStorage.setItem('aw.view', JSON.stringify(view)), [view]);
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('aw.view', JSON.stringify(view));
+    } catch {
+      /* bỏ qua */
+    }
+  }, [view]);
 
   // danh sách dự án + thư viện: cập nhật dày khi có việc đang chạy (đồng hồ cột trái)
   const anyRunning = projects.some((p) => p.running);
