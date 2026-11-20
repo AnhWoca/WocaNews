@@ -93,7 +93,7 @@ export const NewVideo: React.FC<{
   const prefs = loadPrefs();
   const [style, setStyle] = useState<string>(prefs.style ?? 'cutout');
   const [dur, setDur] = useState<number>(typeof prefs.dur === 'number' ? prefs.dur : 0);
-  const [langs, setLangs] = useState<string[]>(initial?.langs?.length ? initial.langs : prefs.langs?.length ? prefs.langs : ['vi']); // chọn cả hai → 2 video chung một tin
+  const [langs, setLangs] = useState<string[]>(initial?.langs?.length ? initial.langs : ['vi']); // mặc định chỉ tiếng Việt (không nhớ lựa chọn "Anh" lần trước — tốn thêm lượt); chọn cả hai → 2 video chung một tin
   const [rauto, setRauto] = useState<boolean>(prefs.auto === true);
   const [tone, setTone] = useState<string>(prefs.tone ?? 'trung-lap');
   const [showVoice, setShowVoice] = useState(false); // ô chọn giọng mặc định ẩn — bấm biểu tượng micro để hiện

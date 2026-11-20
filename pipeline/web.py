@@ -400,29 +400,6 @@ def api_claude_login(request: Request):
     return CA.login_window()
 
 
-@app.get("/api/gemini")
-def api_gemini():
-    """Gemini CLI (tùy chọn): đã cài/đăng nhập + lựa chọn "Ưu tiên Gemini" và các bước dùng Gemini."""
-    from . import gemini_acct
-
-    return gemini_acct.status()
-
-
-@app.post("/api/gemini/pref")
-def api_gemini_pref(body: dict = Body(...)):
-    from . import gemini_acct
-
-    return gemini_acct.save_pref(body)
-
-
-@app.post("/api/gemini/login")
-def api_gemini_login(request: Request):
-    _local_only(request, "Đăng nhập Gemini (mở cửa sổ trên máy)")
-    from . import gemini_acct
-
-    return gemini_acct.login_window()
-
-
 def _api_job(body: dict):
     kind = body.get("kind")
     if kind in ("real_analyze", "real_build", "real_preview", "real_localize", "real_ending"):

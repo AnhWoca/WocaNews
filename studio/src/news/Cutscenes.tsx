@@ -586,6 +586,162 @@ const ArrestEvidence: React.FC<P> = ({ f, W, H }) => {
   );
 };
 
+/* ---------------- 13–14. mưa sao băng: nhìn từ vũ trụ (bụi sao chổi lao vào khí quyển Trái Đất) + từ mặt đất (vệt sáng xẹt qua trời đêm) */
+const StarField: React.FC<{ f: number; W: number; H: number; n: number; seed: number; maxY?: number }> = ({ f, W, H, n, seed, maxY }) => (
+  <g>
+    {Array.from({ length: n }, (_, i) => {
+      const tw = 0.45 + 0.55 * Math.abs(Math.sin(f / 9 + i * 1.7));
+      const r = 1.5 + rnd(i + seed) * 3.5;
+      return <circle key={i} cx={rnd(i * 3 + seed) * W} cy={rnd(i * 7 + seed + 1) * (maxY ?? H)} r={r} fill="#FFFFFF" opacity={tw * (0.5 + rnd(i + 9) * 0.5)} />;
+    })}
+  </g>
+);
+/** Một vệt sao băng: đầu sáng + đuôi nhọn mờ dần, bay theo hướng (dx, dy) trong `life` khung từ khung t0. */
+const Meteor: React.FC<{ f: number; t0: number; life: number; x: number; y: number; dx: number; dy: number; len: number; w: number; color?: string; id: string }> = ({ f, t0, life, x, y, dx, dy, len, w, color = '#FFF6D8', id }) => {
+  const t = (f - t0) / life;
+  if (t < 0 || t > 1) return null;
+  const hx = x + dx * EZ.i2(t);
+  const hy = y + dy * EZ.i2(t);
+  const ang = Math.atan2(dy, dx);
+  const L = len * Math.min(1, t * 3) * (1 - Math.max(0, t - 0.75) * 2);
+  const tx = hx - Math.cos(ang) * L;
+  const ty = hy - Math.sin(ang) * L;
+  const nx = -Math.sin(ang) * w;
+  const ny = Math.cos(ang) * w;
+  const op = t < 0.8 ? 1 : (1 - t) * 5;
+  return (
+    <g opacity={op}>
+      <defs>
+        <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={tx} y1={ty} x2={hx} y2={hy}>
+          <stop offset="0%" stopColor={color} stopOpacity={0} />
+          <stop offset="100%" stopColor={color} stopOpacity={0.95} />
+        </linearGradient>
+      </defs>
+      <polygon points={`${tx},${ty} ${hx + nx},${hy + ny} ${hx - nx},${hy - ny}`} fill={`url(#${id})`} />
+      <circle cx={hx} cy={hy} r={w * 2.6} fill={color} opacity={0.35} />
+      <circle cx={hx} cy={hy} r={w * 1.2} fill="#FFFFFF" />
+    </g>
+  );
+};
+const MeteorSpace: React.FC<P> = ({ f, W, H }) => {
+  const ex = W * 0.5;
+  const er = W * 1.05;
+  const ey = H * 0.7 + er; // tâm Trái Đất dưới mép khung → chỉ thấy vòm cong ở 30% dưới
+  const rot = f * 0.08;
+  const peak = 52;
+  const sh = shake(f, peak, 10, 10);
+  // mỗi hạt bụi: bay chéo xuống, cháy sáng khi chạm khí quyển (cách mặt đất ~40px)
+  const pts = Array.from({ length: 16 }, (_, i) => {
+    const t0 = Math.round(rnd(i + 3) * 70);
+    const x0 = W * (0.2 + rnd(i * 5 + 1) * 1.0);
+    return { t0, x0, y0: H * 0.1 + rnd(i + 7) * H * 0.25, life: 18 + Math.round(rnd(i + 11) * 10) };
+  });
+  return (
+    <g transform={`translate(${sh.x},${sh.y})`}>
+      <rect width={W} height={H} fill="#05060F" />
+      <StarField f={f} W={W} H={H} n={70} seed={4} maxY={H * 0.7} />
+      {/* sao chổi ở xa (nguồn bụi) */}
+      <g transform={`translate(${W * 0.78 - f * 0.6},${H * 0.14}) rotate(-12)`}>
+        <defs>
+          <linearGradient id="ms-tail" x1="1" y1="0" x2="0" y2="0">
+            <stop offset="0%" stopColor="#CFEAFF" stopOpacity={0.75} />
+            <stop offset="100%" stopColor="#7FC7FF" stopOpacity={0} />
+          </linearGradient>
+        </defs>
+        <path d="M0,-10 Q-200,-60 -460,-40 Q-200,-10 0,10 Z" fill="url(#ms-tail)" />
+        <path d="M0,-6 Q-180,10 -380,60 Q-160,20 0,8 Z" fill="url(#ms-tail)" opacity={0.6} />
+        <circle r={34} fill="#BFE6FF" opacity={0.3} />
+        <circle r={13} fill="#F2FAFF" />
+      </g>
+      {/* Trái Đất: vòm xanh + lục địa + mây + quầng khí quyển */}
+      <circle cx={ex} cy={ey} r={er + 70} fill="#5FB4FF" opacity={0.18} />
+      <circle cx={ex} cy={ey} r={er + 26} fill="#8FD3FF" opacity={0.35} />
+      <circle cx={ex} cy={ey} r={er} fill="#1E5FB8" />
+      <g clipPath="url(#ms-earth)">
+        <defs>
+          <clipPath id="ms-earth">
+            <circle cx={ex} cy={ey} r={er} />
+          </clipPath>
+        </defs>
+        <g transform={`rotate(${rot} ${ex} ${ey})`}>
+          <Ell cx={ex - 300} cy={ey - er + 180} rx={260} ry={120} fill="#3E9B5A" k="ms-c1" shadow={false} />
+          <Ell cx={ex + 260} cy={ey - er + 300} rx={200} ry={150} fill="#4AA866" k="ms-c2" shadow={false} />
+          <Ell cx={ex + 40} cy={ey - er + 120} rx={140} ry={60} fill="#3E9B5A" k="ms-c3" shadow={false} />
+          {[0, 1, 2, 3].map((i) => (
+            <Ell key={i} cx={ex - 380 + i * 260} cy={ey - er + 80 + (i % 2) * 140} rx={130} ry={34} fill="#FFFFFF" k={'ms-cl' + i} shadow={false} opacity={0.55} />
+          ))}
+        </g>
+      </g>
+      {/* vệt sao băng: lao xuống, bừng cam khi vào khí quyển */}
+      {pts.map((p, i) => {
+        const dx = -260 - rnd(i + 2) * 200;
+        const dy = H * 0.72 - p.y0;
+        const t = (f - p.t0) / p.life;
+        const burn = t > 0.6 && t < 1.05;
+        return (
+          <g key={i}>
+            <Meteor f={f} t0={p.t0} life={p.life} x={p.x0} y={p.y0} dx={dx} dy={dy} len={340} w={7} color={t > 0.55 ? '#FFB347' : '#FFF6D8'} id={'msm' + i} />
+            {burn && <circle cx={p.x0 + dx} cy={p.y0 + dy} r={30 + (t - 0.6) * 140} fill="#FF9A3C" opacity={Math.max(0, 0.55 - (t - 0.6) * 1.2)} />}
+          </g>
+        );
+      })}
+      {/* "đỉnh": quả cầu lửa lớn */}
+      <Meteor f={f} t0={peak - 18} life={22} x={W * 0.95} y={H * 0.12} dx={-W * 0.5} dy={H * 0.6} len={620} w={14} color="#FFD27A" id="ms-big" />
+      {f >= peak && f < peak + 12 && <circle cx={W * 0.45} cy={H * 0.72} r={60 + (f - peak) * 22} fill="#FFD27A" opacity={0.6 - (f - peak) * 0.05} />}
+      <Flash f={f} at={peak} W={W} H={H} />
+    </g>
+  );
+};
+const MeteorSky: React.FC<P> = ({ f, W, H }) => {
+  const rx = W * 0.2; // điểm "radiant" (chòm Sư Tử) — các vệt tỏa ra từ đây
+  const ry = H * 0.16;
+  const peak = 46;
+  return (
+    <g>
+      <Sky top="#0B0F2E" bottom="#2B2F6B" W={W} H={H} id="msk-sky" />
+      {/* dải Ngân Hà mờ */}
+      <polygon points={`0,${H * 0.55} ${W},${H * 0.12} ${W},${H * 0.3} 0,${H * 0.72}`} fill="#9FA8FF" opacity={0.045} />
+      <StarField f={f} W={W} H={H} n={110} seed={11} maxY={H * 0.68} />
+      {/* chòm sao: vài sao nối nét mảnh */}
+      <polyline points={`${rx - 90},${ry + 40} ${rx - 20},${ry} ${rx + 60},${ry + 30} ${rx + 120},${ry - 30}`} fill="none" stroke="#C9D2FF" strokeWidth={2} opacity={0.35} />
+      {Array.from({ length: 14 }, (_, i) => {
+        const a = 0.25 + rnd(i + 21) * 1.1; // góc tỏa xuống phải
+        const d0 = 80 + rnd(i + 5) * 260;
+        const t0 = Math.round(rnd(i + 13) * 80);
+        return (
+          <Meteor key={i} f={f} t0={t0} life={16 + Math.round(rnd(i + 2) * 10)} x={rx + Math.cos(a) * d0} y={ry + Math.sin(a) * d0}
+            dx={Math.cos(a) * (420 + rnd(i) * 300)} dy={Math.sin(a) * (420 + rnd(i) * 300)} len={260} w={5} id={'msk' + i} />
+        );
+      })}
+      <Meteor f={f} t0={peak - 14} life={24} x={rx + 60} y={ry + 40} dx={W * 0.65} dy={H * 0.32} len={700} w={12} color="#FFE7A8" id="msk-big" />
+      {f >= peak && f < peak + 10 && <rect width={W} height={H} fill="#C9D6FF" opacity={0.18 * (1 - (f - peak) / 10)} />}
+      {/* đồi + hàng cây + người đứng ngắm (bóng đen) */}
+      <Poly p={[[0, H * 0.74], [W * 0.3, H * 0.69], [W * 0.62, H * 0.73], [W, H * 0.67], [W, H], [0, H]]} fill="#141833" k="msk-hill1" />
+      <Poly p={[[0, H * 0.82], [W * 0.45, H * 0.78], [W, H * 0.84], [W, H], [0, H]]} fill="#0C0F22" k="msk-hill2" />
+      {[0, 1, 2].map((i) => (
+        <Poly key={i} p={[[W * (0.08 + i * 0.07), H * 0.75], [W * (0.11 + i * 0.07), H * 0.66], [W * (0.14 + i * 0.07), H * 0.75]]} fill="#0E1128" k={'msk-tr' + i} />
+      ))}
+      {[0, 1].map((i) => {
+        const x = W * (0.62 + i * 0.1);
+        const y = H * 0.79;
+        const arm = i === 0 ? -40 - 20 * EZ.o3(ramp(f, peak, peak + 8)) : -25;
+        return (
+          <g key={i} transform={`translate(${x},${y})`}>
+            <Ell cx={0} cy={-150} rx={26} ry={28} fill="#070914" k={'msk-h' + i} shadow={false} />
+            <Rect x={-28} y={-122} w={56} h={92} r={20} fill="#070914" k={'msk-b' + i} shadow={false} />
+            <Rect x={-24} y={-36} w={18} h={64} r={8} fill="#070914" k={'msk-l1' + i} shadow={false} />
+            <Rect x={6} y={-36} w={18} h={64} r={8} fill="#070914" k={'msk-l2' + i} shadow={false} />
+            <g transform={`translate(22,-112) rotate(${arm})`}>
+              <Rect x={0} y={-8} w={70} h={16} r={8} fill="#070914" k={'msk-a' + i} shadow={false} />
+            </g>
+          </g>
+        );
+      })}
+      {f >= peak + 4 && <Stars x={W * 0.67} y={H * 0.66} f={f} k="msk-st" />}
+    </g>
+  );
+};
+
 const TPL: Record<string, React.FC<P>> = {
   missile_strike: MissileStrike,
   gunfight: Gunfight,
@@ -599,6 +755,8 @@ const TPL: Record<string, React.FC<P>> = {
   gavel_slam: GavelSlam,
   crash_pole: CrashPole,
   arrest_evidence: ArrestEvidence,
+  meteor_space: MeteorSpace,
+  meteor_sky: MeteorSky,
 };
 export const CUTSCENE_NAMES = Object.keys(TPL);
 
@@ -665,8 +823,8 @@ export const CutsceneLayer: React.FC<{ cuts?: Cut[]; frame: number; W: number; H
         >
           <span
             style={{
-              background: '#FFD23F', color: '#14171F', fontFamily: "'Be Vietnam Pro', sans-serif", fontWeight: 900, fontSize: (c.caption.length > 20 ? 52 : 62), lineHeight: 1.15,
-              padding: '14px 30px', borderRadius: 18, textAlign: 'center', textTransform: 'uppercase', boxShadow: '0 12px 0 rgba(0,0,0,0.35)', maxWidth: 960,
+              background: '#FFD23F', color: '#14171F', fontFamily: "'Be Vietnam Pro', sans-serif", fontWeight: 900, fontSize: c.caption.length > 26 ? 46 : c.caption.length > 20 ? 52 : 62, lineHeight: 1.15,
+              padding: '14px 30px', borderRadius: 18, textAlign: 'center', textTransform: 'uppercase', textWrap: 'balance', boxShadow: '0 12px 0 rgba(0,0,0,0.35)', maxWidth: 960,
             }}
           >
             {c.caption}

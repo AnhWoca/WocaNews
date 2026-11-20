@@ -435,18 +435,6 @@ def _translate_batch(cfg, batch: list[tuple[str, str, str]]) -> dict:
     from . import claude_acct
 
     lines = "\n".join(f"{i}\t{_one_line(t)}" + (f"\t{_one_line(s)}" if s else "") for i, (_k, t, s) in enumerate(batch, 1))
-    from pathlib import Path
-
-    from . import gemini_acct
-
-    if gemini_acct.use_for("translate"):  # "Ưu tiên Gemini": dịch bằng Gemini CLI (mô hình nhanh); lỗi thì quay về Claude
-        gcode, gtext = gemini_acct.run(TRANSLATE_SYSTEM + "\n\n" + lines, step="dịch tiêu đề Nguồn tin", edit=False, timeout=300,
-                                       model=(cfg.raw.get("ai") or {}).get("gemini_fast_model", "gemini-2.5-flash"), cwd=Path(tempfile.gettempdir()))
-        got = _parse_lines(gtext, batch) if gcode == 0 else {}
-        if got:
-            return got
-        if not gemini_acct.pref().get("fallback", True):
-            raise RuntimeError(f"Gemini không trả bản dịch ({gcode}): {(gtext or '')[:200]}")
     model = (cfg.raw.get("nguontin") or {}).get("translate_model", "haiku")
     code, text = claude_acct.run_claude(
         cfg, lines, (), timeout=300, cwd=tempfile.gettempdir(),

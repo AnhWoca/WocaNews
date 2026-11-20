@@ -194,7 +194,7 @@ def _load(p: Path, default=None):
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else default
 
 
-RESEARCH_PROMPT = """Bạn là biên tập viên tin tức video ngắn của WocaNews (đọc CLAUDE.md). Hôm nay là {today}.
+RESEARCH_PROMPT = """Bạn là biên tập viên tin tức video ngắn của WocaNews. Hôm nay là {today}.
 Yêu cầu của người dùng:
 {req}
 Thời lượng video: {dur_text} → kịch bản {words_text} chữ {lang_name}. {length_rule} Giọng điệu: {tone}.
@@ -282,12 +282,15 @@ def check(cfg, sc: dict) -> list[str]:
     return flags + fact_guard(sc)
 
 
+_UNIT = re.compile(r"(\d)(kg|km|mg|ml|ha|tấn|tỷ|tỉ|tr|đ|g|m|cm|mm|USD|usd|ký|lít|%)(?![A-Za-zÀ-ỹ\d])")
 _NUM = re.compile(r"(?<![A-Za-zÀ-ỹ\d])\d+(?:[.,]\d+)*(?![A-Za-zÀ-ỹ\d])")  # bỏ mã dính chữ (PC07, U23, 5G)
 
 
 def _nums(text: str) -> set[str]:
     """Các con số trong câu, chuẩn hóa (1.250 = 1,250 = 1250; bỏ số 0 đầu)."""
-    return {re.sub(r"[.,]", "", n).lstrip("0") or "0" for n in _NUM.findall(text or "")}
+    # số dính liền đơn vị (13kg, 2km, 100tr, 5%) vẫn là số liệu → tách ra trước khi tìm; mã như PC07, U23, 5G vẫn bỏ qua
+    text = _UNIT.sub(r"\1 \2", text or "")
+    return {re.sub(r"[.,]", "", n).lstrip("0") or "0" for n in _NUM.findall(text)}
 
 
 def fact_guard(sc: dict) -> list[str]:
@@ -688,10 +691,10 @@ def research(cfg, name: str, links: list[str], brief: str, duration: int = 60, l
             from .cutscenes import rule as cutscene_rule
 
             extra += cutscene_rule(cfg)
-            if (T.get("intro") or {}).get("enabled", True):  # hook hoạt hình mở đầu 5–7 s tóm tắt tin
-                from .cutscenes import intro_rule
+        if (T.get("intro") or {}).get("enabled", True):  # hook hoạt hình mở đầu 5–7 s tóm tắt tin — BẮT BUỘC mọi video
+            from .cutscenes import intro_rule
 
-                extra += intro_rule(cfg, LANG_NAME.get(lang, lang))
+            extra += intro_rule(cfg, LANG_NAME.get(lang, lang))
         vrule = (vrule + "\n" + extra).strip()
         prompt = RESEARCH_PROMPT.format(today=today, req=req, dur_text=dur_text, words_text=words_text, length_rule=length_rule, lang_name=LANG_NAME.get(lang, lang), tone=TONE.get(tone, tone),
                                         smin=T["min_sources"], smax=T["max_sources"], extra=int(T.get("extra_sources", 2)), qmax=T["max_quote_words"],
@@ -823,7 +826,7 @@ def pair_name(name: str, lang: str) -> str:
     return f"{name}-{lang}"
 
 
-LOCALIZE_PROMPT = """Bạn là biên tập viên tin video ngắn của WocaNews (đọc CLAUDE.md). File {src} là kịch bản tin ĐÃ tìm nguồn + kiểm chứng ({src_lang}).
+LOCALIZE_PROMPT = """Bạn là biên tập viên tin video ngắn của WocaNews. File {src} là kịch bản tin ĐÃ tìm nguồn + kiểm chứng ({src_lang}).
 Viết bản {lang_name} cho CÙNG tin này vào file {dst} (JSON UTF-8, ĐÚNG khuôn như file nguồn). KHÔNG tìm web, KHÔNG thêm thông tin mới.
 - GIỮ NGUYÊN: "sources" (y hệt), "event_date", "stop", "sensitive", "background"; mỗi claim giữ id/sources/certainty, chỉ dịch "text" và "note".
 - "lines": ĐÚNG số câu và thứ tự như nguồn (1:1), mỗi câu giữ part, claims, bg, beat.tpl, beat.mode. Viết lại "text" tự nhiên cho người xem nói {lang_name} (không dịch từng chữ, ≤ 22 từ/câu), viết lại card (heading, points, source giữ tên nguồn), chữ trong beat.data (title, label, items, unit, kicker, text, keyword…).
@@ -984,7 +987,7 @@ def build(cfg, name: str, auto: bool = False, style: str | None = None, only_pro
     from .cutscenes import plan_intro
 
     IN = T.get("intro") or {}
-    intro = plan_intro(sc, lines, CUTSCENES, IN if CS.get("enabled", True) else {"enabled": False},
+    intro = plan_intro(sc, lines, CUTSCENES, IN,  # BẮT BUỘC mọi video (không phụ thuộc tintuc.cutscenes.enabled)
                        " ".join(str(sc.get(k) or "") for k in ("topic", "title", "hook")), cfg.brand)
     if intro:
         t = hook_secs

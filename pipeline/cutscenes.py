@@ -62,6 +62,14 @@ CUTSCENES: dict[str, dict] = {
                         "sfx": [(0.5, "rpg-audio/Audio/metalLatch.ogg", 1.0), (0.75, "rpg-audio/Audio/metalClick.ogg", 1.0),
                                 (1.6, "interface-sounds/Audio/drop_002.ogg", 0.9), (2.2, "interface-sounds/Audio/switch_002.ogg", 0.9),
                                 (2.5, "interface-sounds/Audio/switch_002.ogg", 0.9)]},
+    "meteor_space": {"secs": 3.2, "vi": "nhìn từ vũ trụ: sao chổi ở xa, bụi sao băng lao vào khí quyển Trái Đất, bừng sáng cam rồi tắt, một quả cầu lửa lớn",
+                     "kw": ("mưa sao băng", "sao băng", "thiên thạch", "sao chổi", "khí quyển", "meteor", "meteor shower", "comet", "fireball"),
+                     "sfx": [(0.3, "sci-fi-sounds/Audio/spaceEngineLow_001.ogg", 0.5), (1.15, "sci-fi-sounds/Audio/forceField_001.ogg", 0.6),
+                             (1.7, "sci-fi-sounds/Audio/lowFrequency_explosion_000.ogg", 0.45)]},
+    "meteor_sky": {"secs": 3.2, "vi": "từ mặt đất: bầu trời đêm đầy sao, các vệt sao băng xẹt ra từ một chòm sao, người đứng trên đồi giơ tay chỉ",
+                   "kw": ("mưa sao băng", "sao băng", "ngắm sao", "bầu trời đêm", "cực đại", "thiên văn", "meteor shower", "meteor", "stargazing"),
+                   "sfx": [(0.4, "sci-fi-sounds/Audio/laserSmall_000.ogg", 0.35), (1.1, "sci-fi-sounds/Audio/laserSmall_002.ogg", 0.35),
+                           (1.5, "sci-fi-sounds/Audio/forceField_002.ogg", 0.5), (1.9, "interface-sounds/Audio/confirmation_002.ogg", 0.5)]},
 }
 NAMES = list(CUTSCENES)
 CUTSCENE_RULE = """
@@ -155,17 +163,20 @@ def mix_sfx(cfg, mix: np.ndarray, items: list[dict], work: Path, sr: int, gain_d
 # 5–7 giây đầu: chuỗi 1–4 cảnh hoạt hình TÓM TẮT diễn biến chính của tin (vd xe chở ma túy bị đuổi → tông cột đèn → bị bắt kèm tang vật),
 # KHÔNG lời đọc (chỉ nhạc + SFX + chữ tóm tắt ngắn) → rồi người dẫn mới bắt đầu đọc tin. Dùng chung mẫu/hoạt cảnh với đoạn minh họa.
 INTRO_RULE = """
-HOOK HOẠT HÌNH MỞ ĐẦU (5–7 giây đầu video, TRƯỚC khi người dẫn đọc): mục gốc "intro" = chuỗi 2–4 cảnh hoạt hình TÓM TẮT diễn biến chính
-của tin theo đúng thứ tự xảy ra, như một đoạn phim ngắn — vd tin xe chở ma túy: police_chase (bị truy đuổi) → crash_pole (tông cột đèn)
-→ arrest_evidence (bị bắt kèm tang vật).
+HOOK HOẠT HÌNH MỞ ĐẦU — BẮT BUỘC VỚI MỌI TIN (5–7 giây đầu video, TRƯỚC khi người dẫn đọc, để giữ người xem): mục gốc "intro" =
+chuỗi 2–4 cảnh hoạt hình TÓM TẮT đúng nội dung/diễn biến của tin theo thứ tự, như một đoạn phim ngắn. Ví dụ:
+  · xe chở ma túy bị đuổi → police_chase → crash_pole (tông cột đèn) → arrest_evidence (bị bắt kèm tang vật)
+  · mưa sao băng → meteor_space (bụi sao chổi lao vào khí quyển Trái Đất) → meteor_sky (vệt sao băng xẹt qua trời đêm, người ngắm)
 "intro": {{"shots": [{{"cut": "<mẫu hoặc hoạt cảnh mới>", "caption": "<chữ tóm tắt ≤ 6 từ, {lang_name}>"}}, ...]}}
-- "cut" lấy từ danh sách mẫu đoạn hoạt hình bên trên; thiếu cảnh quan trọng → tạo mới trong "new_cutscenes" (cho intro được tạo tối đa 2,
-  mỗi cảnh 2–3 giây, có MỘT cú đỉnh) rồi ghi tên đó ở "cut". Tổng thời lượng các cảnh ~5–7 giây (hệ thống tự co giãn nhẹ).
-- "caption": chữ to trên cảnh, kiểu tít phim (vd "Rượt đuổi xe chở hàng cấm", "Tông cột đèn", "Bắt gọn kèm tang vật"); đúng sự thật đã kiểm chứng,
+- KHÔNG BAO GIỜ ghi "intro": null. Mọi tin đều có intro — kể cả tin số liệu, chính sách, khoa học, thời tiết: dựng cảnh minh họa đúng ngữ cảnh
+  (nơi chốn, sự vật, hiện tượng, biểu đồ chuyển động…), không cần có "hành động".
+- "cut" lấy từ danh sách mẫu đoạn hoạt hình bên trên; KHÔNG có mẫu đúng ngữ cảnh → BẮT BUỘC tạo mới trong "new_cutscenes" (cho intro được
+  tạo tối đa 2, mỗi cảnh 2–3 giây, có MỘT cú đỉnh) rồi ghi tên đó ở "cut". Không dùng mẫu sai ngữ cảnh cho có (vd tin khoa học mà dùng đấu súng).
+- Tin có người chết/bị thương nặng, nạn nhân trẻ em, thiên tai thảm khốc: VẪN làm intro nhưng nghiêm túc, không hài, không vẽ nạn nhân/bạo lực
+  — chỉ cảnh nơi xảy ra, lực lượng cứu hộ, đồ vật biểu tượng.
+- "caption": chữ to trên cảnh, kiểu tít phim (vd "Bụi sao chổi lao vào khí quyển", "Đêm cực đại Sư Tử"); đúng sự thật đã kiểm chứng,
   không số liệu chưa có trong claims, không tên người thật, không chữ "{brand}".
-- Câu hook đọc ngay sau đoạn này — không lặp y nguyên caption.
-- KHÔNG làm intro (ghi "intro": null) khi tin có người chết/bị thương nặng, nạn nhân là trẻ em, thiên tai thảm khốc, hoặc tin không có diễn biến
-  hành động để kể bằng hình (vd chỉ là số liệu kinh tế khô) — trừ khi có mẫu hợp (vd stock_crash, gold_shine) thì 2 cảnh là đủ."""
+- Câu hook đọc ngay sau đoạn này — không lặp y nguyên caption."""
 
 
 def intro_rule(cfg, lang_name: str = "tiếng Việt") -> str:
@@ -181,54 +192,108 @@ def _clean_caption(t, brand: str) -> str:
     return " ".join(words[:8])
 
 
+def _scene_shot(scene: str, stickers: list[str], k: int, secs: float = 2.6) -> dict:
+    """Cảnh hook DỰNG TỪ BỐI CẢNH của tin (không cần Claude): bối cảnh vẽ sẵn + 1–2 hình dán đúng ý câu trượt vào, lấp lánh ở đỉnh."""
+    n = int(secs * 30)
+    side = -1 if k % 2 else 1
+    actors = []
+    for j, st in enumerate(stickers[:2]):
+        x1 = 540 + (j * 2 - (len(stickers[:2]) - 1)) * 210
+        actors.append({"sticker": st, "size": 2.2 if len(stickers) == 1 else 1.7, "ease": "back", "bob": 8, "flip": False,
+                       "keys": [{"f": 0, "x": x1 - side * 700, "y": 1180, "s": 0.6, "r": side * -20, "o": 0},
+                                {"f": 12 + j * 6, "x": x1, "y": 1180, "s": 1, "r": 0, "o": 1},
+                                {"f": n, "x": x1 + side * 30, "y": 1160, "s": 1.08, "r": side * 4, "o": 1}]})
+    return {"vi": "cảnh mở đầu dựng từ bối cảnh của tin", "secs": secs, "scene": scene, "bg": None, "actors": actors,
+            "fx": [{"t": "sparkle", "f": 16, "x": 540, "y": 1000, "s": 1.2, "len": n - 16, "n": 10}],
+            "sfx": []}
+
+
+def _fallback_shots(lines: list[dict], tpls: dict, brand: str, need: int) -> list[dict]:
+    """Thiếu cảnh → dựng từ bối cảnh + hình dán của các câu đầu (mỗi câu một bối cảnh khác nhau). Thêm vào `tpls` (khóa auto_intro_<i>)."""
+    from .settings import SETTINGS, guess_theme
+
+    try:
+        from .boicanh import extend_settings
+        from .config import load_config
+
+        extend_settings(load_config())
+    except Exception:  # noqa: BLE001
+        pass
+    out, used = [], set()
+    for ln in lines:
+        if len(out) >= need:
+            break
+        bg = ln.get("bg") if isinstance(ln.get("bg"), dict) else {}
+        scene = bg.get("scene") if bg.get("scene") in SETTINGS else guess_theme(ln.get("text", ""), default="")
+        if not scene or scene in used or scene == "news_studio":
+            continue
+        used.add(scene)
+        sts = [v for v in (ln.get("visual") or []) if isinstance(v, str)][:2] or [((ln.get("card") or {}).get("sticker") or "sparkle")]
+        name = f"auto_intro_{len(out) + 1}"
+        spec = _scene_shot(scene, sts, len(out))
+        tpls[name] = {"secs": spec["secs"], "vi": spec["vi"], "kw": (), "spec": spec, "sfx": []}
+        out.append({"tpl": name, "caption": _clean_caption((ln.get("card") or {}).get("heading"), brand)})
+    return out
+
+
 def plan_intro(sc: dict, lines: list[dict], tpls: dict, I: dict | None = None, topic: str = "", brand: str = "Woca") -> list[dict]:
-    """Chuỗi cảnh hook mở đầu: [{tpl, secs (thời lượng trên video), rate (tốc độ phát mẫu), caption}].
-    Claude ghi `intro.shots` → dùng; `intro: null` → không có; chưa ghi (kịch bản cũ) → tự ghép ≥ 2 mẫu đúng CHỦ ĐỀ theo thứ tự xuất hiện."""
+    """Chuỗi cảnh hook mở đầu — BẮT BUỘC mọi video: [{tpl, secs (thời lượng trên video), rate (tốc độ phát mẫu), caption}].
+    1) Claude ghi `intro.shots` → dùng các cảnh hợp lệ. 2) Thiếu/`null`/kịch bản cũ → tự ghép mẫu đúng CHỦ ĐỀ theo thứ tự kể chuyện
+    (tin có người chết: bỏ mẫu hành động). 3) Vẫn < 2 cảnh → dựng thêm cảnh từ bối cảnh + hình dán của các câu đầu (`_fallback_shots`)."""
     I = I or {}
     if not I.get("enabled", True):
         return []
     lo, hi = float(I.get("min_secs", 5)), float(I.get("max_secs", 7))
     shots = []
-    if "intro" in sc:
-        it = sc.get("intro")
-        for s in ((it or {}).get("shots") or [])[:4] if isinstance(it, dict) else []:
-            if isinstance(s, dict) and s.get("cut") in tpls:
-                shots.append({"tpl": s["cut"], "caption": _clean_caption(s.get("caption"), brand)})
-    elif I.get("auto", True):
+    it = sc.get("intro")
+    for s_ in ((it or {}).get("shots") or [])[:4] if isinstance(it, dict) else []:
+        if isinstance(s_, dict) and s_.get("cut") in tpls:
+            shots.append({"tpl": s_["cut"], "caption": _clean_caption(s_.get("caption"), brand)})
+    sad = any(_SAD.search(ln.get("text", "")) for ln in lines[:4])
+    if len(shots) < 2 and not sad:
         whole = " ".join(ln.get("text", "") for ln in lines)
-        if any(_SAD.search(ln.get("text", "")) for ln in lines[:4]):
-            return []
         head = (topic or "") + " " + " ".join(ln.get("text", "") for ln in lines if ln.get("part") == "hook")
         low = whole.lower()
         found = []
         for k, v in tpls.items():
             kws = v.get("kw") or ()
-            if not kws or not (_hits(head, kws) >= 1 or _hits(whole, kws) >= 2):
+            if k in {x["tpl"] for x in shots} or not kws or not (_hits(head, kws) >= 1 or _hits(whole, kws) >= 2):
                 continue
             pos = min((low.find(w.lower()) for w in kws if low.find(w.lower()) >= 0), default=10**9)
             found.append((pos, k))
-        # thứ tự KỂ CHUYỆN thường gặp (đuổi → va chạm → bắt → xử), mẫu khác theo vị trí xuất hiện trong bài
+        # thứ tự KỂ CHUYỆN thường gặp (đuổi → va chạm → bắt → xử; vũ trụ → mặt đất), mẫu khác theo vị trí xuất hiện trong bài
         order = ["police_chase", "gunfight", "missile_strike", "car_crash", "crash_pole", "fire_truck", "arrest_evidence", "gavel_slam",
-                 "stock_crash", "stock_rise", "gold_shine", "money_rain"]
+                 "meteor_space", "meteor_sky", "stock_crash", "stock_rise", "gold_shine", "money_rain"]
         found.sort(key=lambda pk: (order.index(pk[1]) if pk[1] in order else 50, pk[0]))
-        shots = [{"tpl": k, "caption": ""} for _p, k in found[:3]]
-        if len(shots) < 2:
-            return []
+        used_caps = {x["caption"] for x in shots}
+
+        def cap(k: str) -> str:  # chữ tóm tắt = tiêu đề thẻ của câu đầu tiên nói tới mẫu đó (không trùng chữ cảnh trước)
+            for x in lines:
+                c = _clean_caption((x.get("card") or {}).get("heading"), brand)
+                if c and c not in used_caps and _hits(x.get("text", ""), tpls[k].get("kw") or ()):
+                    used_caps.add(c)
+                    return c
+            return ""
+
+        shots += [{"tpl": k, "caption": cap(k)} for _p, k in found[: 3 - len(shots)]]
+    if len(shots) < 2:
+        shots += _fallback_shots(lines, tpls, brand, 2 - len(shots) if shots else 3)
     if not shots:
         return []
-    raw = sum(float(tpls[s["tpl"]]["secs"]) for s in shots)
+    raw = sum(float(tpls[s_["tpl"]]["secs"]) for s_ in shots)
     total = min(hi, max(lo, raw))
     rate = raw / total  # > 1 = phát nhanh hơn (dồn cho vừa 7 giây), < 1 = chậm lại
     rate = min(1.7, max(0.75, rate))
-    for s in shots:
-        s["secs"] = round(float(tpls[s["tpl"]]["secs"]) / rate, 2)
-        s["rate"] = round(rate, 3)
+    for s_ in shots:
+        s_["secs"] = round(float(tpls[s_["tpl"]]["secs"]) / rate, 2)
+        s_["rate"] = round(rate, 3)
     return shots
 
 
 # khung "đỉnh" (lúc hành động rõ nhất) của mẫu vẽ sẵn — dùng làm ẢNH VẼ cho ảnh bìa/hook khi tin không có ảnh thật
 PEAK = {"missile_strike": 44, "gunfight": 58, "car_crash": 40, "police_chase": 70, "money_rain": 50, "stock_crash": 52,
-        "stock_rise": 62, "gold_shine": 62, "fire_truck": 48, "gavel_slam": 38, "crash_pole": 38, "arrest_evidence": 58}
+        "stock_rise": 62, "gold_shine": 62, "fire_truck": 48, "gavel_slam": 38, "crash_pole": 38, "arrest_evidence": 58,
+        "meteor_space": 62, "meteor_sky": 56}  # sau lúc lóe sáng
 
 
 def peak_frame(tpl: str, tpls: dict | None = None) -> int:

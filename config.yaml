@@ -232,9 +232,12 @@ nguontin:
   auto_refresh_min: 0         # 0 = mở lại trang KHÔNG tự tải tin mới (dùng bản đã lưu), chỉ tải khi bấm "Làm mới"; > 0 = tự tải khi đệm cũ hơn N phút
   vi_sources: true            # thêm VnExpress, Tuổi Trẻ, Thanh Niên (tiêu đề tiếng Việt sẵn, không tốn lượt dịch)
 
-ai:                            # Gemini (tùy chọn) — Gemini CLI với tài khoản Google của bạn (pipeline/gemini_acct.py); giao diện: ô "Ưu tiên Gemini"
-  prefer_gemini: false         # mặc định TẮT → chỉ Claude như cũ
-  gemini_steps: [translate, localize, ending, hoatcanh]   # thêm "research" để cả bước tìm nguồn + viết kịch bản dùng Gemini (tiết kiệm nhất)
-  gemini_model: gemini-2.5-pro
-  gemini_fast_model: gemini-2.5-flash                    # dùng cho dịch tiêu đề
-  fallback_claude: true        # Gemini lỗi/hết lượt → tự chạy lại bằng Claude
+claude:                        # cách gọi Claude Code ở các bước soạn nội dung (pipeline/overlay.py lean_args)
+  lean: true                   # gọi GỌN: không kèm CLAUDE.md / máy chủ MCP / skill, chỉ khai báo công cụ cần (tắt = như cũ)
+  models:                      # mô hình theo từng việc (sonnet | haiku | opus; trống = mặc định của tài khoản)
+    research: sonnet           # tìm nguồn + kiểm chứng + viết kịch bản: cần suy luận + dùng web tốt
+    localize: sonnet           # viết bản ngôn ngữ thứ hai từ kịch bản có sẵn
+    ending: haiku              # viết lại câu kết (ngắn)
+    hoatcanh: sonnet           # vẽ hoạt cảnh (công thức JSON nhiều chi tiết)
+    other: sonnet
+

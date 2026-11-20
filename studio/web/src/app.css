@@ -900,20 +900,3 @@ img.logo-mark { width: 40px; height: 40px; border-radius: 11px; object-fit: cove
 .ring.warn .ring-fg { stroke: #f5b642; } .ring.bad .ring-fg { stroke: #f2645a; }
 .ring b { position: relative; font-size: 11px; font-weight: 800; }
 .ring.ok b { color: #4ade80; } .ring.warn b { color: #f5b642; } .ring.bad b { color: #f2645a; }
-
-/* Ưu tiên Gemini (cột trái, dưới tài khoản Claude) */
-.gem { margin: 6px 12px 0; padding: 8px 10px; border-radius: var(--radius); background: var(--side-2); border: 1px solid rgba(255, 255, 255, 0.06); color: var(--side-ink); font-size: 12.5px; }
-.gem.on { border-color: rgba(66, 133, 244, 0.55); box-shadow: inset 3px 0 0 #4285F4; }
-.gem-h { display: flex; align-items: center; gap: 8px; }
-.gem-sw { display: flex; align-items: center; gap: 8px; flex: 1; cursor: pointer; font-weight: 700; color: #dfe4ef; }
-.gem-sw input { accent-color: #4285F4; }
-.gem-dot { width: 8px; height: 8px; border-radius: 50%; background: #6b7386; flex: none; }
-.gem-dot.ok { background: #3FB37A; }
-.gem-more { border: 0; background: none; color: inherit; cursor: pointer; padding: 2px; display: grid; place-items: center; }
-.gem-b { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-.gem-step { display: flex; gap: 8px; align-items: center; cursor: pointer; color: #c3c9d6; }
-.gem-step input { accent-color: #4285F4; width: 14px; height: 14px; }
-.gem-note { background: rgba(255, 255, 255, 0.05); border-radius: 8px; padding: 6px 8px; line-height: 1.45; color: #c3c9d6; }
-.gem-note code { font-size: 11px; color: #fff; user-select: all; }
-.gem-login { border: 1px solid rgba(255, 255, 255, 0.12); background: none; color: #dfe4ef; border-radius: 8px; height: 28px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-weight: 600; }
-.gem-login:hover { background: rgba(255, 255, 255, 0.06); }

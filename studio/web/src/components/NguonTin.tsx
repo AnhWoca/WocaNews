@@ -115,8 +115,8 @@ export const NguonTin: React.FC<{
     const direct = [c, ...c.related].filter((x: Json) => !x.via).map((x: Json) => x.link as string);
     const links = Array.from(new Set(direct)).slice(0, 3);
     const text = links.length ? links.join('\n') : c.title;
-    // tin báo Việt → làm bản tiếng Việt; tin báo quốc tế → Việt + Anh
-    onMake({ text, langs: c.lang === 'vi' ? ['vi'] : ['vi', 'en'], refPhotos: images });
+    // mặc định CHỈ bản tiếng Việt (bản tiếng Anh tốn thêm ~70% lượt Claude) — muốn thì tự tích "Anh" trong hộp tạo
+    onMake({ text, langs: ['vi'], refPhotos: images });
   };
 
   return (

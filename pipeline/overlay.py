@@ -113,16 +113,9 @@ class Placer:
 
 def claude_json(prompt: str, path: Path, step: str, timeout: int = 900, tools: tuple[str, ...] = ("Read", "Write", "Edit")) -> dict | None:
     """Chạy Claude Code (claude -p, chỉ các công cụ cho phép) để viết file JSON. Trả None nếu không có Claude.
-    Người dùng bật "Ưu tiên Gemini" cho bước này (pipeline/gemini_acct.py) → chạy Gemini CLI trước; lỗi thì quay về Claude."""
-    from . import gemini_acct
-
-    if gemini_acct.use_for(gemini_acct.kind_of(step)):
-        try:
-            return gemini_acct.gemini_json(prompt, path, step, timeout)
-        except Exception as e:  # noqa: BLE001
-            if not gemini_acct.pref().get("fallback", True):
-                raise SystemExit(f"Lỗi ở bước “{step}” (Gemini): {e}")
-            print(f"! Gemini chưa làm được bước “{step}” ({str(e)[:160]}) — chuyển sang Claude.", flush=True)
+    Gọi GỌN (tiết kiệm token, `lean_args`): hướng dẫn hệ thống ngắn thay mặc định của Claude Code, chỉ khai báo đúng công cụ
+    cần, không nạp máy chủ MCP / lệnh / skill, chạy ở thư mục tạm (không kèm CLAUDE.md dài) + --add-dir thư mục dự án;
+    mô hình theo từng việc (config claude.models)."""
     exe = shutil.which("claude")
     if not exe:
         return None
@@ -132,7 +125,8 @@ def claude_json(prompt: str, path: Path, step: str, timeout: int = 900, tools: t
     import os
 
     os.environ["WOCA_STEP"] = step  # sổ mức dùng Claude ghi theo bước
-    r = claude_run(prompt, tools, timeout)
+    extra, cwd = lean_args(step, tools)
+    r = claude_run(prompt, tools, timeout, extra=extra, cwd=cwd)
     if r.returncode != 0 and path.exists():  # vd hết lượt Claude ngay SAU khi đã ghi xong file → vẫn dùng nếu JSON hợp lệ
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
@@ -146,6 +140,37 @@ def claude_json(prompt: str, path: Path, step: str, timeout: int = 900, tools: t
         return json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as e:
         raise SystemExit(f"Lỗi ở bước “{step}”: {path} không phải JSON hợp lệ ({e}).")
+
+
+# hướng dẫn hệ thống NGẮN thay cho hướng dẫn mặc định (rất dài) của Claude Code — lời nhắc từng bước đã đủ luật
+LEAN_SYSTEM = (
+    "Bạn là trợ lý soạn nội dung cho WocaNews (công cụ cá nhân làm video tin tức dọc 9:16). Làm đúng yêu cầu trong tin nhắn: "
+    "dùng các công cụ được phép để đọc file, tìm/đọc web (nếu có), rồi GHI đúng file JSON được yêu cầu bằng công cụ Write. "
+    "Không chạy lệnh shell, không sửa file nào khác. Trả lời cuối thật ngắn (một dòng)."
+)
+# việc → khóa mô hình trong config claude.models
+STEP_KINDS = (("tìm nguồn", "research"), ("viết bản", "localize"), ("câu kết", "ending"), ("hoạt cảnh", "hoatcanh"))
+
+
+def step_kind(step: str) -> str:
+    s = (step or "").lower()
+    return next((k for key, k in STEP_KINDS if key in s), "other")
+
+
+def lean_args(step: str, tools: tuple[str, ...]) -> tuple[list[str], str | None]:
+    """Cờ dòng lệnh gọi Claude gọn cho một bước soạn nội dung. Tắt: config claude.lean: false (gọi như cũ)."""
+    import tempfile
+
+    from .config import ROOT, load_config
+
+    C = load_config().raw.get("claude") or {}
+    model = (C.get("models") or {}).get(step_kind(step)) or (C.get("models") or {}).get("other")
+    extra = ["--model", model] if model else []
+    if not C.get("lean", True):
+        return extra, None
+    extra += ["--tools", ",".join(tools), "--strict-mcp-config", "--disable-slash-commands", "--system-prompt", LEAN_SYSTEM,
+              "--add-dir", str(ROOT)]
+    return extra, tempfile.gettempdir()
 
 
 def spell_fix(words: list[dict], mapping: dict) -> list[str]:

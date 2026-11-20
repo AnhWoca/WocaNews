@@ -159,14 +159,14 @@ def video_usage(cfg, name: str) -> dict | None:
             "note": "Ước tính: % khung 5 giờ do Claude Code báo (làm tròn 1%), cộng theo từng lần gọi; nếu cùng lúc bạn dùng Claude việc khác thì số này cao hơn thực tế."}
 
 
-def run(prompt: str, tools: tuple[str, ...] = ("Read", "Write", "Edit"), timeout: int = 900):
+def run(prompt: str, tools: tuple[str, ...] = ("Read", "Write", "Edit"), timeout: int = 900, extra: list[str] | None = None, cwd=None):
     """Thay cho subprocess.run([claude -p …]) ở các bước soạn nội dung: trả đối tượng có returncode/stdout/stderr,
     ghi lại mức dùng; HẾT LƯỢT → dừng với thông báo rõ ràng (để giao diện mời đổi tài khoản + chạy lại)."""
     from types import SimpleNamespace
 
     from .config import load_config
 
-    code, text = run_claude(load_config(), prompt, tools, timeout)
+    code, text = run_claude(load_config(), prompt, tools, timeout, extra=extra, cwd=cwd)
     if code == 75:
         raise SystemExit(text)
     return SimpleNamespace(returncode=code, stdout=text, stderr="")
