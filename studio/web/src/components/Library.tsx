@@ -74,6 +74,25 @@ export const Library: React.FC<{
   // các video khác cùng dự án (mọi ngôn ngữ) — còn video khác thì không xóa dự án được
   const sameProject = open ? items.filter((x) => x.project === open.project && x.file !== open.file).length : 0;
   const canDelProject = !!open && sameProject === 0;
+  // cùng 1 tin, khác ngôn ngữ (bản chính + bản "<tên>-<mã>"): mỗi ngôn ngữ 1 video, ưu tiên cùng phong cách rồi mới nhất
+  const groupOf = (x: Json) => x.group || String(x.project).replace(new RegExp(`-${x.country}$`), '');
+  const langVersions = useMemo(() => {
+    if (!open) return [] as Json[];
+    const g = groupOf(open);
+    const best = new Map<string, Json>();
+    for (const x of items) {
+      if (groupOf(x) !== g) continue;
+      if (x.country === open.country) {
+        best.set(x.country, open);
+        continue;
+      }
+      const cur = best.get(x.country);
+      const score = (v: Json) => (v.style === open.style ? 1e12 : 0) + v.mtime;
+      if (!cur || score(x) > score(cur)) best.set(x.country, x);
+    }
+    const rank = (c: string) => LANG_ORDER.indexOf(c) + 1 || 99;
+    return Array.from(best.values()).sort((a, b) => rank(a.country) - rank(b.country) || a.country.localeCompare(b.country));
+  }, [open, items]); // eslint-disable-line react-hooks/exhaustive-deps
   const countries = useMemo(() => Array.from(new Set(items.map((x) => x.country))), [items]);
   const shown = items.filter(
     (x) =>
@@ -207,61 +226,98 @@ export const Library: React.FC<{
         <div className="modal player-modal" onClick={() => { setOpen(null); setConfirmDel(false); }}>
           <div className="dialog" onClick={(e) => e.stopPropagation()}>
             <PostPanel file={open.file} notify={notify} />
-            {deleting ? <div className="video-off" /> : <video ref={videoRef} src={open.url} controls autoPlay />}
+            <div className="ps-stage">
+              {langVersions.length > 1 && (
+                <div className="ps-langs" role="tablist" aria-label="Ngôn ngữ">
+                  <Icon name="globe" size={15} />
+                  {langVersions.map((v) => (
+                    <button
+                      key={v.file}
+                      role="tab"
+                      aria-selected={v.file === open.file}
+                      className={v.file === open.file ? 'on' : ''}
+                      onClick={() => v.file !== open.file && (setConfirmDel(false), setOpen(v))}
+                    >
+                      {vn('country', v.country)}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {deleting ? <div className="video-off" /> : <video ref={videoRef} src={open.url} controls autoPlay />}</div>
             <div className="player-side">
-              <div className="row">
-                <span className="skill-badge" style={{ background: `var(--skill-${open.type})` }}>
-                  {skillOf(open.type).name}
-                </span>
-                <div className="grow" />
-                <button className="icon-btn" onClick={() => setOpen(null)}>
+              <div className="ps-head">
+                <div className="ps-badges">
+                  <span className="skill-badge" style={{ background: `var(--skill-${open.type})` }}>
+                    <Icon name={SKILL_ICON[open.type]} size={13} /> {skillOf(open.type).name}
+                  </span>
+                  <span className="chip">{vn('country', open.country)}</span>
+                  <span className="chip">{vn('style', open.style)}</span>
+                </div>
+                <button className="icon-btn" title="Đóng" onClick={() => setOpen(null)}>
                   <Icon name="close" />
                 </button>
               </div>
-              <h2 className="ps-title">{open.seoTitle || open.title}</h2>
-              <div className="kv">
-                <span>Dự án</span>
-                <span>{open.title}</span>
-                <span>Ngôn ngữ</span>
-                <span>{vn('country', open.country)}</span>
-                <span>Phong cách</span>
-                <span>{vn('style', open.style)}</span>
-                <span>Thời lượng</span>
-                <span>{fmtDur(open.duration)}</span>
-                <span>Dung lượng</span>
-                <span>{mb(open.size)}</span>
-                <span>Máy đã chạy</span>
-                <span>{fmtLong(open.totalSecs)} (cả dự án)</span>
-                <span>Xuất lúc</span>
-                <span>{when(open.mtime)}</span>
+              <div className="ps-body">
+                <div>
+                  <h2 className="ps-title">{open.seoTitle || open.title}</h2>
+                  <div className="ps-proj muted no-cap">
+                    <Icon name="folder" size={13} /> {open.title}
+                  </div>
+                </div>
+                <div className="ps-stats">
+                  <div>
+                    <span>Thời lượng</span>
+                    <b>{fmtDur(open.duration)}</b>
+                  </div>
+                  <div>
+                    <span>Dung lượng</span>
+                    <b>{mb(open.size)}</b>
+                  </div>
+                  <div>
+                    <span>Máy đã chạy</span>
+                    <b title="Cả dự án">{fmtLong(open.totalSecs)}</b>
+                  </div>
+                  <div>
+                    <span>Xuất lúc</span>
+                    <b>{when(open.mtime)}</b>
+                  </div>
+                </div>
+                <div className="ps-dl">
+                  <a className="btn primary ps-main" href={open.url} download={fileName(open.seoTitle || open.title, 'mp4')}>
+                    <Icon name="download" size={18} stroke={2.4} /> Tải video
+                    <small>MP4 · {mb(open.size)}</small>
+                  </a>
+                  <div className="ps-grid">
+                    {open.thumbnail && (
+                      <a className="ps-tile" href={open.thumbnail} download={fileName(open.seoTitle || open.title, 'jpg', 'anh thu nho')}>
+                        <span className="ps-ic"><Icon name="download" size={16} /></span>
+                        <span>Ảnh thu nhỏ<small>16:9</small></span>
+                      </a>
+                    )}
+                    {open.cover && (
+                      <a className="ps-tile" href={open.cover} download={fileName(open.seoTitle || open.title, 'jpg', 'anh bia')}>
+                        <span className="ps-ic"><Icon name="download" size={16} /></span>
+                        <span>Ảnh bìa<small>9:16</small></span>
+                      </a>
+                    )}
+                    <a className="ps-tile" href={open.report} target="_blank" rel="noreferrer">
+                      <span className="ps-ic"><Icon name="doc" size={16} /></span>
+                      <span>Báo cáo<small>report.md</small></span>
+                    </a>
+                    <button className="ps-tile" onClick={() => onOpenProject(open.project, open.type)}>
+                      <span className="ps-ic"><Icon name="folder" size={16} /></span>
+                      <span>Mở dự án<small>Chỉnh &amp; xuất lại</small></span>
+                    </button>
+                  </div>
+                </div>
+                {open.type === 'tin-tuc' && <UsageLine name={open.project} />}
+                {open.type === 'tin-tuc' && <SafetyCard name={open.project} lang={open.country} compact notify={notify} />}
               </div>
-              <div className="actions">
-                <a className="btn primary span-2" href={open.url} download={fileName(open.seoTitle || open.title, 'mp4')}>
-                  <Icon name="download" size={16} /> Tải video
-                </a>
-                {open.thumbnail && (
-                  <a className="btn" href={open.thumbnail} download={fileName(open.seoTitle || open.title, 'jpg', 'anh thu nho')}>
-                    <Icon name="download" size={16} /> Ảnh thu nhỏ 16:9
-                  </a>
-                )}
-                {open.cover && (
-                  <a className="btn" href={open.cover} download={fileName(open.seoTitle || open.title, 'jpg', 'anh bia')}>
-                    <Icon name="download" size={16} /> Ảnh bìa 9:16
-                  </a>
-                )}
-                <a className="btn" href={open.report} target="_blank" rel="noreferrer">
-                  <Icon name="doc" size={16} /> Báo cáo
-                </a>
-                <button className="btn" onClick={() => onOpenProject(open.project, open.type)}>
-                  <Icon name="folder" size={16} /> Mở dự án
+              <div className="ps-foot">
+                <button className="ps-del" onClick={() => setConfirmDel(true)}>
+                  <Icon name="trash" size={15} /> Xóa video
                 </button>
               </div>
-              {open.type === 'tin-tuc' && <UsageLine name={open.project} />}
-              {open.type === 'tin-tuc' && <SafetyCard name={open.project} lang={open.country} compact notify={notify} />}
-              <div className="ps-sep" />
-              <button className="btn danger full" onClick={() => setConfirmDel(true)}>
-                <Icon name="trash" size={16} /> Xóa video
-              </button>
             </div>
           </div>
         </div>

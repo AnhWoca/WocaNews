@@ -67,52 +67,59 @@ export const PostPanel: React.FC<{ file: string; notify?: (m: string, err?: bool
               </button>
             ))}
           </div>
-          {p.fields.map((f: Json, i: number) => {
-            const key = `${p.id}-${i}`;
-            const over = f.limit && f.text.length > f.limit;
-            return (
-              <div key={key} className="post-field">
-                <div className="post-fh">
-                  <span className="post-label">{f.label}</span>
-                  <span className={'post-count' + (over ? ' over' : '')}>
-                    {f.text.length.toLocaleString('vi-VN')}
-                    {f.limit ? ` / ${f.limit.toLocaleString('vi-VN')}` : ''}
-                  </span>
-                  <button className={'btn small' + (copied === key ? ' done' : '')} onClick={() => copy(key, f.text, f.label)} disabled={!f.text}>
-                    <Icon name={copied === key ? 'check' : 'doc'} size={14} /> {copied === key ? 'Đã chép' : 'Sao chép'}
-                  </button>
+          <div className="post-body">
+            {p.fields.map((f: Json, i: number) => {
+              const key = `${p.id}-${i}`;
+              const over = f.limit && f.text.length > f.limit;
+              return (
+                <div key={key} className="post-field">
+                  <div className="post-fh">
+                    <span className="post-label">{f.label}</span>
+                    <span className={'post-count' + (over ? ' over' : '')}>
+                      {f.text.length.toLocaleString('vi-VN')}
+                      {f.limit ? ` / ${f.limit.toLocaleString('vi-VN')}` : ''}
+                    </span>
+                    <button className={'post-copy' + (copied === key ? ' done' : '')} onClick={() => copy(key, f.text, f.label)} disabled={!f.text}>
+                      <Icon name={copied === key ? 'check' : 'doc'} size={13} /> {copied === key ? 'Đã chép' : 'Chép'}
+                    </button>
+                  </div>
+                  <div className="post-text">{f.text || <span className="muted">(trống)</span>}</div>
+                  {f.limit ? <div className={'post-bar' + (over ? ' over' : '')}><i style={{ width: `${Math.min(100, (f.text.length / f.limit) * 100)}%` }} /></div> : null}
                 </div>
-                <div className="post-text">{f.text || <span className="muted">(trống)</span>}</div>
+              );
+            })}
+            <div className="post-field">
+              <div className="post-fh">
+                <span className="post-label">Hashtag</span>
+                <span className="post-count">{info.hashtags.length}</span>
+                <button className={'post-copy' + (copied === 'tags' ? ' done' : '')} onClick={() => copy('tags', info.hashtags.join(' '), 'hashtag')} disabled={!info.hashtags.length}>
+                  <Icon name={copied === 'tags' ? 'check' : 'doc'} size={13} /> {copied === 'tags' ? 'Đã chép' : 'Chép'}
+                </button>
               </div>
-            );
-          })}
+              <div className="post-tags">
+                {info.hashtags.map((t: string) => (
+                  <span key={t} className="post-tag" title="Bấm để chép" onClick={() => copy('tag-' + t, t, t)}>
+                    {t}
+                  </span>
+                ))}
+              </div>
+            </div>
+            {p.notes.filter(Boolean).length > 0 && (
+              <ul className="post-notes">
+                {p.notes.filter(Boolean).map((n: string, i: number) => (
+                  <li key={i}>{n}</li>
+                ))}
+              </ul>
+            )}
+            {info.aiNote && <div className="post-foot muted">{info.aiNote}</div>}
+          </div>
           {p.fields.length > 1 && (
-            <button className="btn primary" onClick={() => copy(`${p.id}-all`, p.fields.map((f: Json) => `${f.label}:\n${f.text}`).join('\n\n'), 'tất cả')}>
-              <Icon name={copied === `${p.id}-all` ? 'check' : 'doc'} size={16} /> {copied === `${p.id}-all` ? 'Đã chép tất cả' : 'Sao chép tất cả'}
-            </button>
-          )}
-          <div className="post-field">
-            <div className="post-fh">
-              <span className="post-label">Hashtag ({info.hashtags.length})</span>
-              <span className="post-count" />
-              <button className={'btn small' + (copied === 'tags' ? ' done' : '')} onClick={() => copy('tags', info.hashtags.join(' '), 'hashtag')} disabled={!info.hashtags.length}>
-                <Icon name={copied === 'tags' ? 'check' : 'doc'} size={14} /> {copied === 'tags' ? 'Đã chép' : 'Sao chép'}
+            <div className="post-all">
+              <button className={'btn primary full' + (copied === `${p.id}-all` ? ' done' : '')} onClick={() => copy(`${p.id}-all`, p.fields.map((f: Json) => `${f.label}:\n${f.text}`).join('\n\n'), 'tất cả')}>
+                <Icon name={copied === `${p.id}-all` ? 'check' : 'doc'} size={16} /> {copied === `${p.id}-all` ? 'Đã chép tất cả' : `Sao chép tất cả cho ${p.name}`}
               </button>
             </div>
-            <div className="post-tags">
-              {info.hashtags.map((t: string) => (
-                <span key={t} className="post-tag" title="Bấm để chép" onClick={() => copy('tag-' + t, t, t)}>
-                  {t}
-                </span>
-              ))}
-            </div>
-          </div>
-          <ul className="post-notes">
-            {p.notes.filter(Boolean).map((n: string, i: number) => (
-              <li key={i}>{n}</li>
-            ))}
-          </ul>
-          {info.aiNote && <div className="post-foot muted">{info.aiNote}</div>}
+          )}
         </>
       )}
     </div>

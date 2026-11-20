@@ -802,7 +802,8 @@ def api_library():
         cov = v.with_name("cover" + (v.stem[5:] if v.stem.startswith("final") else "") + ".jpg")
         tn = v.with_name("thumbnail" + (v.stem[5:] if v.stem.startswith("final") else "") + ".jpg")
         thumb = f"/out/{cov.relative_to(root).as_posix()}?v=" if cov.exists() else f"/api/thumb?f={rel}"
-        items.append({"project": name, "type": kind, "country": code, "style": style or "cutout", "file": rel,
+        group = (pj.get("pair") or {}).get("main") or name  # cùng 1 tin (bản chính + bản ngôn ngữ khác)
+        items.append({"project": name, "group": group, "type": kind, "country": code, "style": style or "cutout", "file": rel,
                       "url": f"/out/{rel}", "thumb": thumb,
                       "thumbnail": f"/out/{tn.relative_to(root).as_posix()}" if tn.exists() else None,
                       "cover": f"/out/{cov.relative_to(root).as_posix()}" if cov.exists() else None, "title": title, "seoTitle": seo_title,
