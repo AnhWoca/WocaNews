@@ -1478,7 +1478,7 @@ def serve(port: int = 5678, open_browser: bool = True, lan: bool = False, https_
         print("• Build giao diện web lần đầu...")
         subprocess.run(["npx.cmd", "vite", "build"], cwd=ROOT / "studio", check=True)
     url = f"http://127.0.0.1:{port}"
-    print(f"✓ AnhWocaNews: {url}  (Ctrl+C để dừng)")
+    print(f"✓ WocaNews: {url}  (Ctrl+C để dừng)")
     if lan:
         key = lan_key()
         print("")

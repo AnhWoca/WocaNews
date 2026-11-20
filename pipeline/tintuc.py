@@ -223,7 +223,7 @@ Viết file {path} (JSON UTF-8) đúng khuôn:
   "background": "bối cảnh vẽ hợp chủ đề tin, thuộc: {themes}",
   "hook": "chữ hook 3 giây ≤ 8 chữ", "thumb_title": "1–3 chữ",
   "thumb_headline": "tiêu đề ẢNH BÌA kiểu thẻ tin 10–18 chữ: 'NHÃN NGẮN: ý tin hấp dẫn' (vd 'SỢ ĐI SỢ: Cận cảnh màn rượt đuổi…'), đúng sự thật, không số chưa có trong claims", "title": "≤ 70 ký tự", "description": "1–2 câu NGẮN, tổng ≤ 160 ký tự, xúc tích, không lặp tiêu đề, KHÔNG ghi nguồn (hệ thống tự thêm)",
-  "hashtags": {{"broad": ["#..."], "niche": ["#..."], "brand": ["#AnhWoca"]}},
+  "hashtags": {{"broad": ["#..."], "niche": ["#..."], "brand": ["#WocaNews"]}},
   "uncertain": ["..."]
 }}
 - beat (không bắt buộc, khoảng 40–60% số câu): ĐỒ HỌA CHUYỂN ĐỘNG minh họa đúng câu đó. mode "full" = màn toàn khung (thay người dẫn), "panel" = bảng nhỏ thay chỗ thẻ.
@@ -833,7 +833,7 @@ Viết bản {lang_name} cho CÙNG tin này vào file {dst} (JSON UTF-8, ĐÚNG 
   Beat "photo": GIỮ NGUYÊN toàn bộ data (query, candidates, pick), chỉ dịch caption. "person": giữ name, dịch role.
 - SỐ LIỆU: giữ đúng mọi con số như nguồn (viết theo kiểu {lang_name}, vd 2,800); KHÔNG quy đổi tiền tệ, không làm tròn khác đi.
 - "quote": nguồn trích dẫn không phải {lang_name} → dịch sát nghĩa, thêm "translated": true; trong câu đọc nói rõ là lời dịch (vd "as quoted by Tuổi Trẻ"). Không bịa trích dẫn.
-- Viết bằng {lang_name}: category (1–2 chữ IN HOA), headline, hook (≤ 8 từ), thumb_title (1–3 từ), title (≤ 70 ký tự), description (1–2 câu ngắn ≤ 160 ký tự, không ghi nguồn), hashtags (broad, niche, brand: ["#AnhWoca"]), question (câu hỏi mời bình luận = ý câu cuối), thumb_headline (10–18 từ, dạng "NHÃN: ý tin"), uncertain.
+- Viết bằng {lang_name}: category (1–2 chữ IN HOA), headline, hook (≤ 8 từ), thumb_title (1–3 từ), title (≤ 70 ký tự), description (1–2 câu ngắn ≤ 160 ký tự, không ghi nguồn), hashtags (broad, niche, brand: ["#WocaNews"]), question (câu hỏi mời bình luận = ý câu cuối), thumb_headline (10–18 từ, dạng "NHÃN: ý tin"), uncertain.
 - Người xem là quốc tế: thêm ngắn gọn bối cảnh địa danh nếu cần (vd "in northern Vietnam") nhưng không thêm sự kiện.
 - "intro" (hook hoạt hình mở đầu, nếu có): giữ nguyên "cut" từng cảnh, chỉ viết lại "caption" bằng {lang_name} (≤ 6 từ). "intro": null giữ null.
 - Không viết chữ "{brand}" ở lines, hook, card, thumb_title, intro. Chỉ ghi file {dst}; không chạy lệnh shell."""

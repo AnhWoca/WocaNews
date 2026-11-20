@@ -26,7 +26,7 @@ def similarity_report(script: dict, country: str, limit: float = 0.6) -> dict:
 
 
 def brand_report(props: dict, script_country: dict, brand: str) -> dict:
-    """AnhWoca chỉ được in trên áo nhân vật role 'lead' (component Character tự chặn mọi vai khác)."""
+    """Chữ thương hiệu (Woca) chỉ được in trên áo nhân vật role 'lead' (component Character tự chặn mọi vai khác)."""
     problems = []
     leads = [k for k, v in props["cast"].items() if v["role"] == "lead"]
     if len(leads) > 1:

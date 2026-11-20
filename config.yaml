@@ -2,7 +2,7 @@
 # Mọi đường dẫn tương đối tính từ thư mục chứa file này.
 
 brand:
-  name: AnhWoca
+  name: WocaNews
   # Chữ thương hiệu CHỈ in trên áo nam chính (vai trò "lead"). Bộ kiểm tra tự chặn mọi chỗ khác.
   shirt_text: Woca   # chữ duy nhất trên áo nam chính
   lead_reference_dir: input/anh-tham-chieu   # bạn bỏ ảnh tham chiếu nam chính vào đây
@@ -75,7 +75,7 @@ filler_words:
 countries:
   - code: vi
     lang: vi
-    page: AnhWoca Việt Nam
+    page: WocaNews Việt Nam
     currency: "đồng"
     music_mood: [Comedy, Upbeat]
     # Giọng VieNeu-TTS v3 Turbo (chạy offline). Mỗi nhân vật một giọng riêng, xem cast.<vai>.voice
@@ -93,7 +93,7 @@ countries:
   - code: en
     lang: en
     tts_engine: kokoro
-    page: AnhWoca English
+    page: WocaNews English
     currency: "dollars"
     music_mood: [Comedy, Upbeat]
     narrator_voice: "am_adam"
@@ -115,7 +115,7 @@ countries:
     tts_model: models/piper/ar_JO-kareem-medium.onnx
     tts_speed: 1.15            # giọng gốc đọc khá chậm
     subtitle_font: noto-sans-arabic/NotoSansArabic.ttf
-    page: AnhWoca عربي
+    page: WocaNews عربي
     currency: "ريال"
     music_mood: [Comedy, Upbeat]
     narrator_voice: "+0"
