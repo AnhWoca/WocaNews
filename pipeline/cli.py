@@ -71,6 +71,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--lan", action="store_true", help="mở cho máy khác trong mạng nội bộ (cần mã truy cập)")
     p.add_argument("--https", type=int, nargs="?", const=5443, default=None, metavar="CỔNG",
                    help="kèm --lan: thêm máy chủ HTTPS (mặc định cổng 5443) để cài ứng dụng trên điện thoại")
+    p.add_argument("--online", action="store_true", help="cho phép truy cập từ internet qua đường hầm (chay_web_online.bat), cần mã online riêng")
 
     sub.add_parser("voices", help="liệt kê giọng VieNeu có sẵn")
 
@@ -117,7 +118,7 @@ def main(argv: list[str] | None = None) -> None:
     elif a.cmd == "ui":
         from .web import serve
 
-        serve(a.port, not a.no_browser, a.lan, a.https if a.lan else None)
+        serve(a.port, not a.no_browser, a.lan, a.https if a.lan else None, a.online)
     elif a.cmd == "voices":
         from .speech import tts_engine
 

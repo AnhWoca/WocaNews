@@ -153,3 +153,7 @@ Công cụ CÁ NHÂN làm video TIN TỨC – SỰ KIỆN dọc 9:16 (1080x1920)
 - Hộp tạo: mặc định CHỈ tiếng Việt (kể cả từ tab Nguồn tin; không nhớ lựa chọn "Anh" lần trước) — bản tiếng Anh tốn thêm ~70%.
 - `fact_guard`: số dính liền đơn vị (13kg, 2km, 5%) vẫn tính là số liệu (`_UNIT`).
 
+## Truy cập từ internet (2026-11-20)
+- `chay_web_online.bat`: chạy `anhwoca ui --lan --https --online` (cửa sổ riêng) + đường hầm Cloudflare `cloudflared` (không mở cổng modem, HTTPS sẵn). Có `project/_tunnel.txt` (tên đường hầm, vd `woca` → `woca.pccuchi.com`) → `cloudflared tunnel run`; không có → đường hầm nhanh `*.trycloudflare.com` (địa chỉ đổi mỗi lần). Báo lỗi nếu chưa cài cloudflared hoặc cổng 5678 đang bận (đóng `chay-web.bat` trước). Hướng dẫn: `docs/truy-cap-internet.md`.
+- `web.py`: yêu cầu có tiêu đề proxy (`PROXY_HEADERS`: cf-connecting-ip, x-forwarded-for…) KHÔNG BAO GIỜ là "máy chủ" kể cả từ 127.0.0.1 (`is_local`); chưa bật `--online` (`ONLINE_ON`) → 403; bật → cần MÃ ONLINE riêng 16 ký tự (`online_key`, `project/_online_key.txt`, cookie `woca_online` Secure 30 ngày; mã/cookie LAN không dùng được), so mã `hmac.compare_digest`; chống dò: IP sai 5 lần/15 phút → khóa 30 phút, cả máy 30 lần/giờ → khóa 1 giờ (`_note_fail`, `_locked_out`, IP thật từ tiêu đề chỉ khi kết nối từ 127.0.0.1). `/ca.crt`, `/dien-thoai` không mở tự do qua internet. Không dùng cổng 80 (HTTP trần, lộ mã).
+

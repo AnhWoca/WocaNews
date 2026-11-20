@@ -34,6 +34,7 @@ STYLES = ["cutout", "kawaii", "mascot"]
 # Máy chủ (127.0.0.1) vào thẳng. Máy khác trong mạng nội bộ phải có MÃ TRUY CẬP (giao diện chạy được lệnh,
 # tạo/xóa dự án) — mã lưu ở project/_lan_key.txt, nhập một lần thì trình duyệt nhớ (cookie). Đổi mã: xóa file đó.
 LAN_COOKIE = "woca_key"
+ONLINE_ON = False  # bật bởi `anhwoca ui --online` (chay_web_online.bat): cho phép truy cập qua đường hầm/proxy, cần mã online
 LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
 
 
@@ -50,8 +51,62 @@ def lan_key() -> str:
     return key
 
 
+# Yêu cầu đi qua đường hầm/proxy (Cloudflare Tunnel, proxy ở máy khác…) mang các tiêu đề này → là người dùng TỪ INTERNET,
+# kể cả khi kết nối tới từ 127.0.0.1 (đường hầm chạy trên chính máy này) → KHÔNG được coi là "máy chủ".
+PROXY_HEADERS = ("cf-connecting-ip", "x-forwarded-for", "forwarded", "x-real-ip", "cf-ray")
+ONLINE_COOKIE = "woca_online"
+
+
+def is_proxied(request: Request) -> bool:
+    return any(h in request.headers for h in PROXY_HEADERS)
+
+
 def is_local(request: Request) -> bool:
-    return (request.client.host if request.client else "") in LOCAL_HOSTS
+    return (request.client.host if request.client else "") in LOCAL_HOSTS and not is_proxied(request)
+
+
+def client_ip(request: Request) -> str:
+    """IP người truy cập: qua đường hầm/proxy chạy trên máy này → lấy IP thật từ tiêu đề; còn lại = IP kết nối."""
+    host = request.client.host if request.client else ""
+    if host in LOCAL_HOSTS:  # chỉ tin tiêu đề khi kết nối tới từ chính máy này (đường hầm cloudflared)
+        v = request.headers.get("cf-connecting-ip") or (request.headers.get("x-forwarded-for") or "").split(",")[0]
+        if v.strip():
+            return v.strip()
+    return host
+
+
+def online_key() -> str:
+    """Mã truy cập TỪ INTERNET (dài hơn mã LAN: 16 ký tự ≈ 10^23 khả năng) — project/_online_key.txt."""
+    import secrets
+
+    f = cfg.path("projects") / "_online_key.txt"
+    if f.exists() and f.read_text(encoding="utf-8").strip():
+        return f.read_text(encoding="utf-8").strip()
+    abc = "abcdefghjkmnpqrstuvwxyz23456789"
+    key = "-".join("".join(secrets.choice(abc) for _ in range(4)) for _ in range(4))
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(key, encoding="utf-8")
+    return key
+
+
+# chống dò mã: mỗi IP sai 5 lần trong 15 phút → khóa IP đó 30 phút; toàn máy sai 30 lần/giờ → khóa mọi lần nhập 1 giờ
+_fails: dict[str, list[float]] = {}
+_blocked: dict[str, float] = {}
+
+
+def _locked_out(ip: str) -> float:
+    now = time.time()
+    return max(_blocked.get(ip, 0), _blocked.get("*", 0)) - now
+
+
+def _note_fail(ip: str) -> None:
+    now = time.time()
+    for k, win, lim, block in ((ip, 900, 5, 1800), ("*", 3600, 30, 3600)):
+        xs = [t for t in _fails.get(k, []) if now - t < win] + [now]
+        _fails[k] = xs
+        if len(xs) >= lim:
+            _blocked[k] = now + block
+            _fails[k] = []
 
 
 LOGIN_PAGE = """<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -61,30 +116,44 @@ form{{background:#151a26;padding:28px 30px;border-radius:18px;width:min(360px,88
 h1{{margin:0;font-size:20px}}p{{margin:0;color:#8b93a8;font-size:13.5px;line-height:1.5}}
 input{{height:44px;border-radius:10px;border:1px solid #262d3e;background:#0d1018;color:#fff;font-size:18px;padding:0 12px;letter-spacing:2px}}
 button{{height:44px;border:0;border-radius:10px;background:#ff5a36;color:#fff;font-weight:700;font-size:15px;cursor:pointer}}.err{{color:#ff8a7a}}</style>
-<form method="get" action="/"><h1>WocaNews</h1><p>Máy này truy cập qua mạng nội bộ. Nhập <b>mã truy cập</b> hiện trong cửa sổ <i>chay-web.bat</i> trên máy chủ.</p>
+<form method="get" action="/"><h1>WocaNews</h1><p>Nhập <b>mã truy cập</b> hiện trong cửa sổ <i>chay-web.bat</i> (mạng nội bộ) hoặc <i>chay_web_online.bat</i> (từ internet) trên máy chủ.</p>
 {err}<input name="key" placeholder="vd: abcd-2345" autofocus autocomplete="off"><button>Vào Studio</button></form></html>"""
 
 
 @app.middleware("http")
 async def lan_guard(request: Request, call_next):
+    import hmac
+
     if is_local(request):
         return await call_next(request)
-    key = lan_key()
+    online = is_proxied(request)  # từ internet (qua đường hầm/proxy) → mã dài riêng, cookie riêng
+    if online and not ONLINE_ON:
+        return HTMLResponse("WocaNews chưa bật truy cập từ internet (chạy chay_web_online.bat).", status_code=403)
+    key = online_key() if online else lan_key()
+    cookie = ONLINE_COOKIE if online else LAN_COOKIE
+    ip = client_ip(request)
     q = request.query_params.get("key", "").strip().lower()
     if q:
-        if q == key:  # đúng mã: nhớ bằng cookie rồi bỏ ?key khỏi địa chỉ
+        wait = _locked_out(ip)
+        if wait > 0:
+            return HTMLResponse(LOGIN_PAGE.format(err=f'<p class="err">Nhập sai quá nhiều lần — thử lại sau {int(wait // 60) + 1} phút.</p>'),
+                                status_code=429)
+        if hmac.compare_digest(q, key):  # đúng mã: nhớ bằng cookie rồi bỏ ?key khỏi địa chỉ
             resp = RedirectResponse(request.url.path or "/", status_code=303)
-            resp.set_cookie(LAN_COOKIE, key, max_age=365 * 86400, httponly=True, samesite="lax")
+            https = online or request.url.scheme == "https"
+            resp.set_cookie(cookie, key, max_age=(30 if online else 365) * 86400, httponly=True, samesite="lax", secure=https)
             return resp
+        _note_fail(ip)
         import asyncio
 
-        await asyncio.sleep(1.0)  # chậm lại khi đoán sai
+        await asyncio.sleep(1.5)  # chậm lại khi đoán sai
         return HTMLResponse(LOGIN_PAGE.format(err='<p class="err">Sai mã truy cập — thử lại.</p>'), status_code=401)
-    if request.cookies.get(LAN_COOKIE) == key:
+    if hmac.compare_digest(request.cookies.get(cookie, ""), key):
         return await call_next(request)
     if request.url.path.startswith("/api/"):
         return JSONResponse({"detail": "Cần mã truy cập (mở lại trang chủ để nhập)."}, status_code=401)
-    if request.url.path.startswith(("/favicon", "/logo", "/apple-touch", "/icon-", "/manifest.webmanifest", "/sw.js", "/ca.crt", "/dien-thoai")):
+    if request.url.path.startswith(("/favicon", "/logo", "/apple-touch", "/icon-", "/manifest.webmanifest", "/sw.js")) or (
+            not online and request.url.path.startswith(("/ca.crt", "/dien-thoai"))):
         return await call_next(request)
     return HTMLResponse(LOGIN_PAGE.format(err=""), status_code=401)
 
@@ -1360,9 +1429,17 @@ def lan_ips() -> list[str]:
     return [ip for ip in ips if not ip.startswith(("127.", "169.254."))]
 
 
-def serve(port: int = 5678, open_browser: bool = True, lan: bool = False, https_port: int | None = None) -> None:
+def serve(port: int = 5678, open_browser: bool = True, lan: bool = False, https_port: int | None = None, online: bool = False) -> None:
     import uvicorn
 
+    global ONLINE_ON
+    ONLINE_ON = online
+    if online:
+        print("")
+        print("  ── Truy cập TỪ INTERNET (qua đường hầm Cloudflare) ──")
+        print(f"     Mã truy cập online: {online_key()}   (đổi mã: xóa project\\_online_key.txt rồi chạy lại)")
+        print("     Nhập sai 5 lần → khóa địa chỉ đó 30 phút. Không gửi mã này cho ai.")
+        print("")
     if not (WEB_DIST / "index.html").exists():
         print("• Build giao diện web lần đầu...")
         subprocess.run(["npx.cmd", "vite", "build"], cwd=ROOT / "studio", check=True)
